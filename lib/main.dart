@@ -1,0 +1,699 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:adhan/adhan.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:alarm/alarm.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Alarm.init();
+  runApp(const FajrCallApp());
+}
+
+class FajrCallApp extends StatelessWidget {
+  const FajrCallApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Fajr Call',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xFF061A14),
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFFD4AF37),
+          secondary: Color(0xFF10B981),
+          surface: Color(0xFF0D2B22),
+        ),
+      ),
+      home: const HomeScreen(),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool isTamil = true;
+  bool alarmEnabled = false;
+  int maxRetries = 3;
+  int preFajrMinutes = 0; // 0, 15, 30 (Tahajjud/Sehri)
+  int streakCount = 0;
+  String selectedRingtone = 'adhan'; // 'adhan', 'heavy'
+  String locationName = 'Nagapattinam (Default)';
+  double lat = 10.7672;
+  double lng = 79.8449;
+  DateTime? nextFajrTime;
+  String buddyPhone = '';
+  StreamSubscription<AlarmSettings>? _ringSubscription;
+
+  final TextEditingController _buddyController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrefs();
+    _ringSubscription = Alarm.ringStream.stream.listen((alarmSettings) {
+      _openIncomingCallScreen(alarmSettings.id, 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _ringSubscription?.cancel();
+    _buddyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      isTamil = prefs.getBool('isTamil') ?? true;
+      alarmEnabled = prefs.getBool('alarmEnabled') ?? false;
+      maxRetries = prefs.getInt('maxRetries') ?? 3;
+      preFajrMinutes = prefs.getInt('preFajrMinutes') ?? 0;
+      streakCount = prefs.getInt('streakCount') ?? 0;
+      selectedRingtone = prefs.getString('selectedRingtone') ?? 'adhan';
+      lat = prefs.getDouble('lat') ?? 10.7672;
+      lng = prefs.getDouble('lng') ?? 79.8449;
+      locationName = prefs.getString('locationName') ?? 'Nagapattinam';
+      buddyPhone = prefs.getString('buddyPhone') ?? '';
+      _buddyController.text = buddyPhone;
+      nextFajrTime = _calculateFajr(lat, lng, preFajrMinutes);
+    });
+  }
+
+  Future<void> _savePrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isTamil', isTamil);
+    await prefs.setBool('alarmEnabled', alarmEnabled);
+    await prefs.setInt('maxRetries', maxRetries);
+    await prefs.setInt('preFajrMinutes', preFajrMinutes);
+    await prefs.setInt('streakCount', streakCount);
+    await prefs.setString('selectedRingtone', selectedRingtone);
+    await prefs.setDouble('lat', lat);
+    await prefs.setDouble('lng', lng);
+    await prefs.setString('locationName', locationName);
+    await prefs.setString('buddyPhone', buddyPhone);
+  }
+
+  DateTime _calculateFajr(double latitude, double longitude, int offsetMins) {
+    final coordinates = Coordinates(latitude, longitude);
+    final params = CalculationMethod.karachi.getParameters();
+    params.madhab = Madhab.shafi;
+    final prayerTimes = PrayerTimes.today(coordinates, params);
+    DateTime fajr = prayerTimes.fajr.subtract(Duration(minutes: offsetMins));
+    if (fajr.isBefore(DateTime.now())) {
+      final tomorrow = DateComponents.from(DateTime.now().add(const Duration(days: 1)));
+      final tomorrowPrayers = PrayerTimes(coordinates, tomorrow, params);
+      fajr = tomorrowPrayers.fajr.subtract(Duration(minutes: offsetMins));
+    }
+    return fajr;
+  }
+
+  Future<void> _detectGPS() async {
+    LocationPermission perm = await Geolocator.checkPermission();
+    if (perm == LocationPermission.denied) {
+      perm = await Geolocator.requestPermission();
+    }
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      _showSnack(isTamil ? 'GPS அனுமதி தேவை' : 'GPS Permission required');
+      return;
+    }
+    final pos = await Geolocator.getCurrentPosition();
+    setState(() {
+      lat = pos.latitude;
+      lng = pos.longitude;
+      locationName = 'GPS (${lat.toStringAsFixed(2)}, ${lng.toStringAsFixed(2)})';
+      nextFajrTime = _calculateFajr(lat, lng, preFajrMinutes);
+    });
+    await _savePrefs();
+    if (alarmEnabled) await _scheduleAlarm();
+    _showSnack(isTamil ? 'இடம் & ஃபஜர் நேரம் புதுப்பிக்கப்பட்டது' : 'Location & Fajr time updated');
+  }
+
+  Future<void> _requestBatteryAndNotification() async {
+    await Permission.notification.request();
+    await Permission.ignoreBatteryOptimizations.request();
+    _showSnack(isTamil ? 'அலாரம் தடையின்றி வேலை செய்ய அனுமதி வழங்கப்பட்டது!' : 'Permissions granted for reliable alarms!');
+  }
+
+  Future<void> _scheduleAlarm() async {
+    final target = _calculateFajr(lat, lng, preFajrMinutes);
+    final audioPath = selectedRingtone == 'heavy'
+        ? 'assets/audio/heavy_alarm.wav'
+        : 'assets/audio/adhan_makkah.wav';
+
+    final settings = AlarmSettings(
+      id: 101,
+      dateTime: target,
+      assetAudioPath: audioPath,
+      loopAudio: true,
+      vibrate: true,
+      volume: 1.0,
+      fadeDuration: 5.0,
+      androidFullScreenIntent: true,
+      notificationSettings: NotificationSettings(
+        title: isTamil ? 'ஃபஜர் கால் (Fajr Call)' : 'Fajr Call',
+        body: isTamil ? 'தூக்கத்தை விட தொழுகை மேலானது!' : 'Prayer is better than sleep!',
+        stopButton: isTamil ? 'கால் எடு' : 'Answer',
+      ),
+    );
+    await Alarm.set(alarmSettings: settings);
+    setState(() {
+      nextFajrTime = target;
+      alarmEnabled = true;
+    });
+    await _savePrefs();
+  }
+
+  Future<void> _toggleAlarm(bool value) async {
+    if (value) {
+      await _scheduleAlarm();
+      _showSnack(isTamil ? 'ஃபஜர் கால் இயக்கப்பட்டது!' : 'Fajr Call Activated!');
+    } else {
+      await Alarm.stop(101);
+      setState(() => alarmEnabled = false);
+      await _savePrefs();
+      _showSnack(isTamil ? 'ஃபஜர் கால் நிறுத்தப்பட்டது' : 'Fajr Call Turned Off');
+    }
+  }
+
+  void _openIncomingCallScreen(int alarmId, int attempt) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => IncomingCallScreen(
+          alarmId: alarmId,
+          attempt: attempt,
+          maxRetries: maxRetries,
+          isTamil: isTamil,
+          buddyPhone: buddyPhone,
+        ),
+      ),
+    );
+    if (result == true) {
+      setState(() => streakCount += 1);
+      await _savePrefs();
+      _showSnack(isTamil
+          ? 'மாஷா அல்லாஹ்! தொடர் சாதனை: $streakCount நாட்கள்'
+          : 'Masha Allah! Fajr Streak: $streakCount days');
+    }
+  }
+
+  void _showSnack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), backgroundColor: const Color(0xFF0D2B22)),
+    );
+  }
+
+  String _formatTime(DateTime? dt) {
+    if (dt == null) return '--:--';
+    final h = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+    final m = dt.minute.toString().padLeft(2, '0');
+    final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$h:$m $ampm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF061A14),
+        elevation: 0,
+        title: Row(
+          children: [
+            const Icon(Icons.mosque, color: Color(0xFFD4AF37)),
+            const SizedBox(width: 8),
+            Text(
+              isTamil ? 'ஃபஜர் கால்' : 'Fajr Call',
+              style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD4AF37)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() => isTamil = !isTamil);
+              _savePrefs();
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFD4AF37)),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                isTamil ? 'EN' : 'தமிழ்',
+                style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          // Main Fajr Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0D2B22), Color(0xFF0A3D2E)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFD4AF37).withOpacity(0.4)),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isTamil ? 'அடுத்த ஃபஜர் கால்' : 'Next Fajr Call',
+                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD4AF37).withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        isTamil ? '🔥 $streakCount நாள் தொடர்' : '🔥 $streakCount Day Streak',
+                        style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _formatTime(nextFajrTime),
+                  style: const TextStyle(fontSize: 44, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.location_on, size: 16, color: Color(0xFFD4AF37)),
+                    const SizedBox(width: 4),
+                    Text(locationName, style: const TextStyle(color: Colors.white70)),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: _detectGPS,
+                      icon: const Icon(Icons.my_location, size: 18),
+                      label: Text(isTamil ? 'இடம் கண்டறி' : 'Detect GPS'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF144536),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Text(alarmEnabled ? (isTamil ? 'இயக்கத்தில்' : 'ON') : (isTamil ? 'ஆஃப்' : 'OFF')),
+                        Switch(
+                          value: alarmEnabled,
+                          activeColor: const Color(0xFFD4AF37),
+                          onChanged: _toggleAlarm,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Test Call Button
+          ElevatedButton.icon(
+            onPressed: () => _openIncomingCallScreen(999, 1),
+            icon: const Icon(Icons.call),
+            label: Text(
+              isTamil ? 'இப்போதே டெஸ்ட் கால் செய்' : 'Test Fajr Call Now',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFD4AF37),
+              foregroundColor: const Color(0xFF061A14),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Pre-Fajr / Sehri Offset
+          _buildSectionCard(
+            title: isTamil ? 'முன்கூட்டியே எழுப்பு (தஹஜ்ஜுத் / ஸஹர்)' : 'Pre-Fajr / Sehri Offset',
+            child: Wrap(
+              spacing: 8,
+              children: [0, 15, 30].map((mins) {
+                final selected = preFajrMinutes == mins;
+                return ChoiceChip(
+                  label: Text(mins == 0
+                      ? (isTamil ? 'சரியான நேரம்' : 'Exact Time')
+                      : (isTamil ? '$mins நிமிடம் முன்பு' : '$mins mins early')),
+                  selected: selected,
+                  selectedColor: const Color(0xFFD4AF37),
+                  labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
+                  onSelected: (_) {
+                    setState(() {
+                      preFajrMinutes = mins;
+                      nextFajrTime = _calculateFajr(lat, lng, preFajrMinutes);
+                    });
+                    _savePrefs();
+                    if (alarmEnabled) _scheduleAlarm();
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Ringtone Selector
+          _buildSectionCard(
+            title: isTamil ? 'ரிங்டோன் தேர்வு (Silent Mode மீறி ஒலிக்கும்)' : 'Ringtone (Overrides Silent Mode)',
+            child: Column(
+              children: [
+                RadioListTile<String>(
+                  title: Text(isTamil ? 'ஃபஜர் பாங்கு சவுண்ட் (Default)' : 'Fajr Adhan Sound (Default)'),
+                  value: 'adhan',
+                  groupValue: selectedRingtone,
+                  activeColor: const Color(0xFFD4AF37),
+                  onChanged: (v) {
+                    setState(() => selectedRingtone = v!);
+                    _savePrefs();
+                  },
+                ),
+                RadioListTile<String>(
+                  title: Text(isTamil ? 'ஹெவி அலாரம் ரிங் (100% MAX)' : 'Heavy Alarm Ring (100% MAX)'),
+                  value: 'heavy',
+                  groupValue: selectedRingtone,
+                  activeColor: const Color(0xFFD4AF37),
+                  onChanged: (v) {
+                    setState(() => selectedRingtone = v!);
+                    _savePrefs();
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Retry Count
+          _buildSectionCard(
+            title: isTamil ? 'எத்தனை முறை கால் அடிக்க வேண்டும்?' : 'Number of Call Retries',
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [3, 4, 5].map((count) {
+                final selected = maxRetries == count;
+                return ChoiceChip(
+                  label: Text('$count ${isTamil ? 'முறை' : 'Times'}'),
+                  selected: selected,
+                  selectedColor: const Color(0xFFD4AF37),
+                  labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
+                  onSelected: (_) {
+                    setState(() => maxRetries = count);
+                    _savePrefs();
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Wake-Up Buddy (Free 1-Tap Call)
+          _buildSectionCard(
+            title: isTamil ? 'நண்பர் எழுப்பும் வசதி (Wake-Up Buddy - Free)' : 'Wake-Up Buddy (Free)',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isTamil
+                      ? 'நீங்கள் எழவில்லை என்றால் நண்பருக்கு உடனே கால்/மெசேஜ் செய்ய நம்பர் சேமிக்கவும்:'
+                      : 'Save a friend/family number to alert if you miss Fajr:',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _buddyController,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    hintText: '+91 9876543210',
+                    filled: true,
+                    fillColor: const Color(0xFF061A14),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.save, color: Color(0xFFD4AF37)),
+                      onPressed: () {
+                        setState(() => buddyPhone = _buddyController.text.trim());
+                        _savePrefs();
+                        _showSnack(isTamil ? 'நண்பர் எண் சேமிக்கப்பட்டது' : 'Buddy number saved');
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 1-Tap Battery Check
+          OutlinedButton.icon(
+            onPressed: _requestBatteryAndNotification,
+            icon: const Icon(Icons.verified_user, color: Color(0xFF10B981)),
+            label: Text(
+              isTamil ? '1-Tap பேட்டரி & நோட்டிபிகேஷன் சரிபார்ப்பு' : '1-Tap Battery & Notification Check',
+              style: const TextStyle(color: Colors.white),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFF10B981)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionCard({required String title, required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D2B22),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class IncomingCallScreen extends StatefulWidget {
+  final int alarmId;
+  final int attempt;
+  final int maxRetries;
+  final bool isTamil;
+  final String buddyPhone;
+
+  const IncomingCallScreen({
+    super.key,
+    required this.alarmId,
+    required this.attempt,
+    required this.maxRetries,
+    required this.isTamil,
+    required this.buddyPhone,
+  });
+
+  @override
+  State<IncomingCallScreen> createState() => _IncomingCallScreenState();
+}
+
+class _IncomingCallScreenState extends State<IncomingCallScreen> {
+  bool answered = false;
+  double progress = 0.0;
+  Timer? _progressTimer;
+  final FlutterTts _tts = FlutterTts();
+
+  final String tamilScript =
+      'தூக்கத்தை விட தொழுகை மேலானது. தூக்கத்தை விட தொழுகை மேலானது. எழுந்திருங்கள்! உங்கள் துஆவுக்காக அல்லாஹ் காத்துக் கொண்டிருக்கிறான். ஃபஜர் நேரம் ஆகிவிட்டது, எழுந்து தொழுகைக்குத் தயாராகுங்கள். இறைவனின் அன்பும் கருணையும் உங்களை வந்தடையட்டும்.';
+
+  final String englishScript =
+      'Prayer is better than sleep. Prayer is better than sleep. Wake up! Allah is waiting for your dua. It is Fajr time, rise and prepare for prayer. May the love and mercy of Allah reach you.';
+
+  @override
+  void dispose() {
+    _progressTimer?.cancel();
+    _tts.stop();
+    super.dispose();
+  }
+
+  Future<void> _answerCall() async {
+    if (widget.alarmId != 999) {
+      await Alarm.stop(widget.alarmId);
+    }
+    setState(() => answered = true);
+
+    await _tts.setLanguage(widget.isTamil ? 'ta-IN' : 'en-US');
+    await _tts.setPitch(0.75); // Deep Male Tone
+    await _tts.setSpeechRate(0.45);
+    _tts.speak(widget.isTamil ? tamilScript : englishScript);
+
+    // 15-second mandatory listening progress
+    const totalTicks = 150;
+    int tick = 0;
+    _progressTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+      tick++;
+      setState(() => progress = tick / totalTicks);
+      if (tick >= totalTicks) {
+        timer.cancel();
+        _tts.stop();
+        if (mounted) Navigator.pop(context, true);
+      }
+    });
+  }
+
+  Future<void> _declineOrCutEarly() async {
+    _progressTimer?.cancel();
+    await _tts.stop();
+    if (widget.alarmId != 999) {
+      await Alarm.stop(widget.alarmId);
+    }
+
+    if (widget.attempt < widget.maxRetries) {
+      // Schedule retry in 3 minutes
+      final retryTime = DateTime.now().add(const Duration(minutes: 3));
+      await Alarm.set(
+        alarmSettings: AlarmSettings(
+          id: 102,
+          dateTime: retryTime,
+          assetAudioPath: 'assets/audio/heavy_alarm.wav',
+          loopAudio: true,
+          vibrate: true,
+          volume: 1.0,
+          fadeDuration: 3.0,
+          androidFullScreenIntent: true,
+          notificationSettings: NotificationSettings(
+            title: widget.isTamil ? 'ஃபஜர் கால் (மீண்டும் அழைப்பு)' : 'Fajr Call (Retry)',
+            body: widget.isTamil ? 'எழுந்திருங்கள்! தொழுகை நேரம்!' : 'Wake up! Time for Fajr!',
+          ),
+        ),
+      );
+    } else if (widget.buddyPhone.isNotEmpty) {
+      final uri = Uri.parse('tel:${widget.buddyPhone}');
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      }
+    }
+    if (mounted) Navigator.pop(context, false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF04120E),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                children: [
+                  const SizedBox(height: 30),
+                  Text(
+                    widget.isTamil
+                        ? 'அழைப்பு ${widget.attempt} / ${widget.maxRetries}'
+                        : 'Call Attempt ${widget.attempt} / ${widget.maxRetries}',
+                    style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  const CircleAvatar(
+                    radius: 54,
+                    backgroundColor: Color(0xFF0D2B22),
+                    child: Icon(Icons.mosque, size: 54, color: Color(0xFFD4AF37)),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    widget.isTamil ? 'ஃபஜர் கால்' : 'Fajr Call',
+                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    answered
+                        ? (widget.isTamil ? 'முழுமையாகக் கேளுங்கள்...' : 'Listen completely to dismiss...')
+                        : (widget.isTamil ? 'தூக்கத்தை விட தொழுகை மேலானது' : 'Prayer is better than sleep'),
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+              if (answered)
+                Column(
+                  children: [
+                    LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 10,
+                      backgroundColor: Colors.white12,
+                      color: const Color(0xFFD4AF37),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      '${(progress * 100).toInt()}%',
+                      style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 22, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 30),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    FloatingActionButton.large(
+                      heroTag: 'cut',
+                      backgroundColor: Colors.redAccent,
+                      onPressed: _declineOrCutEarly,
+                      child: const Icon(Icons.call_end, color: Colors.white, size: 36),
+                    ),
+                    if (!answered)
+                      FloatingActionButton.large(
+                        heroTag: 'answer',
+                        backgroundColor: const Color(0xFF10B981),
+                        onPressed: _answerCall,
+                        child: const Icon(Icons.call, color: Colors.white, size: 36),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
