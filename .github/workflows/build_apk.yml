@@ -1,0 +1,52 @@
+name: Build Fajr Call APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Generate Android scaffolding
+        run: flutter create . --org com.fajrcall --project-name fajr_call --platforms android
+
+      - name: Apply custom AndroidManifest
+        run: cp android_config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+
+      - name: Ensure minSdk 24 for Alarm & Geolocator
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload FajrCall APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FajrCall-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
