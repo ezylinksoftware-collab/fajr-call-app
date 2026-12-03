@@ -1,0 +1,367 @@
+name: One-time Android setup (Ezy Fajrcall)
+
+# Runs once on the claude/release-signing-and-icon branch: generates android/,
+# applies release signing + Ezy Fajrcall icon, and commits the result.
+on:
+  push:
+    branches: [ claude/release-signing-and-icon ]
+    paths: [ '.github/workflows/bootstrap_android.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - name: Install icon tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin imagemagick
+      - name: Generate android/ once
+        run: |
+          flutter create . --org com.fajrcall --project-name fajr_call --platforms android
+          rm -rf test
+          git rm -rq android_config || true
+      - name: Write project files
+        run: |
+          mkdir -p "$(dirname 'android/app/build.gradle.kts')"
+          cat > 'android/app/build.gradle.kts' <<'FAJR_EOF_0'
+          import java.io.FileInputStream
+          import java.util.Properties
+
+          // Release signing: values come from android/key.properties (local) or from
+          // environment variables set by GitHub Actions secrets (CI). The keystore and
+          // passwords are NEVER committed to the repo.
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+          }
+          fun signingValue(propKey: String, envKey: String): String? =
+              (keystoreProperties.getProperty(propKey) ?: System.getenv(envKey))?.takeIf { it.isNotBlank() }
+
+          val releaseStoreFile = signingValue("storeFile", "FAJR_KEYSTORE_PATH")
+          val hasReleaseSigning = releaseStoreFile != null && file(releaseStoreFile).exists()
+
+          plugins {
+              id("com.android.application")
+              // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+              id("dev.flutter.flutter-gradle-plugin")
+          }
+
+          android {
+              namespace = "com.fajrcall.fajr_call"
+              compileSdk = flutter.compileSdkVersion
+              ndkVersion = flutter.ndkVersion
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              defaultConfig {
+                  // Do not change: changing the applicationId makes Android treat it as a different app.
+                  applicationId = "com.fajrcall.fajr_call"
+                  // You can update the following values to match your application needs.
+                  // For more information, see: https://flutter.dev/to/review-gradle-config.
+                  minSdk = 24 // alarm + geolocator need 24+
+                  targetSdk = flutter.targetSdkVersion
+                  // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+                  // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
+                  // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+                  // flag during build.
+                  versionCode = flutter.versionCode
+                  versionName = flutter.versionName
+              }
+
+              signingConfigs {
+                  if (hasReleaseSigning) {
+                      create("release") {
+                          storeFile = file(releaseStoreFile!!)
+                          storePassword = signingValue("storePassword", "FAJR_KEYSTORE_PASSWORD")
+                          keyAlias = signingValue("keyAlias", "FAJR_KEY_ALIAS")
+                          keyPassword = signingValue("keyPassword", "FAJR_KEY_PASSWORD")
+                      }
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      // Always sign release builds with the SAME release key so new APKs
+                      // install over old ones (keeps the user's Fajr Streak data).
+                      // Falls back to debug keys only for local `flutter run --release`
+                      // when no key is configured; CI refuses to build without the key.
+                      signingConfig = if (hasReleaseSigning) {
+                          signingConfigs.getByName("release")
+                      } else {
+                          signingConfigs.getByName("debug")
+                      }
+                  }
+              }
+          }
+
+          kotlin {
+              compilerOptions {
+                  jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+              }
+          }
+
+          flutter {
+              source = "../.."
+          }
+          FAJR_EOF_0
+          mkdir -p "$(dirname 'android/app/src/main/AndroidManifest.xml')"
+          cat > 'android/app/src/main/AndroidManifest.xml' <<'FAJR_EOF_1'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+              <uses-permission android:name="android.permission.WAKE_LOCK"/>
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+
+              <!-- Required for Android 11+ to launch Phone Dialer & WhatsApp for Wake-Up Buddy -->
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.DIAL" />
+                      <data android:scheme="tel" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:label="Ezy Fajrcall"
+                  android:name="${applicationName}"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:showWhenLocked="true"
+                      android:turnScreenOn="true"
+                      android:theme="@style/LaunchTheme"
+                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+                      android:hardwareAccelerated="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <meta-data
+                        android:name="io.flutter.embedding.android.NormalTheme"
+                        android:resource="@style/NormalTheme"
+                        />
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+                  <meta-data
+                      android:name="flutterEmbedding"
+                      android:value="2" />
+              </application>
+          </manifest>
+          FAJR_EOF_1
+          mkdir -p "$(dirname 'android/app/src/main/res/drawable/launch_background.xml')"
+          cat > 'android/app/src/main/res/drawable/launch_background.xml' <<'FAJR_EOF_2'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Ezy Fajrcall splash: Midnight Emerald background + app logo in the centre -->
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item>
+                  <color android:color="#061A14" />
+              </item>
+              <item>
+                  <bitmap
+                      android:gravity="center"
+                      android:src="@mipmap/ic_launcher_foreground" />
+              </item>
+          </layer-list>
+          FAJR_EOF_2
+          mkdir -p "$(dirname 'android/app/src/main/res/drawable-v21/launch_background.xml')"
+          cat > 'android/app/src/main/res/drawable-v21/launch_background.xml' <<'FAJR_EOF_3'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Ezy Fajrcall splash: Midnight Emerald background + app logo in the centre -->
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item>
+                  <color android:color="#061A14" />
+              </item>
+              <item>
+                  <bitmap
+                      android:gravity="center"
+                      android:src="@mipmap/ic_launcher_foreground" />
+              </item>
+          </layer-list>
+          FAJR_EOF_3
+          mkdir -p "$(dirname 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml')"
+          cat > 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml' <<'FAJR_EOF_4'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@mipmap/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+              <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          FAJR_EOF_4
+          mkdir -p "$(dirname 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml')"
+          cat > 'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml' <<'FAJR_EOF_5'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@mipmap/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+              <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          FAJR_EOF_5
+          mkdir -p "$(dirname 'README.md')"
+          cat > 'README.md' <<'FAJR_EOF_6'
+          # Ezy Fajrcall (Fajr Call)
+
+          Free Islamic Fajr wake-up app for Android (Flutter). At Fajr time it rings a full-screen
+          simulated incoming call, even on a locked or silent phone.
+
+          ## How builds work
+
+          Every push to `main` runs `.github/workflows/build_apk.yml` and uploads the APK as the
+          `FajrCall-APK` artifact.
+
+          - The `android/` folder is committed. **Do not run `flutter create .` in CI** and do not
+            delete `android/`: it holds the release signing setup, the manifest
+            (`showWhenLocked`, `turnScreenOn`, permissions) and the Ezy Fajrcall launcher icon.
+          - Edit the Android manifest at `android/app/src/main/AndroidManifest.xml`.
+          - Logo source files are in `assets/branding/` (not bundled into the app).
+
+          ## Release signing
+
+          Every APK is signed with the same release key, so a new APK installs over the old one
+          and users keep their Fajr Streak and settings.
+
+          The key is **never** stored in this repo. The workflow reads it from these GitHub Actions
+          secrets (Settings → Secrets and variables → Actions):
+
+          | Secret | Value |
+          | --- | --- |
+          | `FAJR_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+          | `FAJR_KEYSTORE_PASSWORD` | keystore password |
+          | `FAJR_KEY_ALIAS` | key alias (`fajrcall`) |
+          | `FAJR_KEY_PASSWORD` | key password |
+
+          If a secret is missing the build stops on purpose, so a debug-signed APK is never shipped.
+
+          Keep an offline backup of the keystore file and passwords. If the key is lost, no future
+          APK can update existing installs, and the Play Store listing cannot be updated either.
+          FAJR_EOF_6
+          mkdir -p "$(dirname 'assets/branding/ezy_fajrcall_symbol.svg')"
+          cat > 'assets/branding/ezy_fajrcall_symbol.svg' <<'FAJR_EOF_7'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+            <defs>
+              <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#F3D77A"/><stop offset="0.55" stop-color="#D4AF37"/><stop offset="1" stop-color="#A9851F"/>
+              </linearGradient>
+              <mask id="moon">
+                <rect width="1024" height="1024" fill="#fff"/>
+                <circle cx="600" cy="440" r="250" fill="#000"/>
+              </mask>
+            </defs>
+            <!-- crescent -->
+            <circle cx="500" cy="512" r="300" fill="url(#gold)" mask="url(#moon)"/>
+            <!-- star -->
+            <path transform="translate(700 300) scale(1.25)" fill="url(#gold)" d="M0,-52 L14,-16 L52,-16 L21,7 L33,45 L0,22 L-33,45 L-21,7 L-52,-16 L-14,-16 Z"/>
+            <!-- phone handset -->
+            <g transform="translate(590 500) scale(1.05)">
+              <path fill="url(#gold)" d="M-78,-104c10-8 25-6 33,4l28,38c7,9 6,22-2,30l-17,17c12,26 33,47 59,59l17-17c8-8 21-9 30-2l38,28c10,8 12,23 4,33l-18,22c-12,15-33,20-51,13c-74-29-131-86-160-160c-7-18-2-39 13-51z"/>
+            </g>
+          </svg>
+          FAJR_EOF_7
+          mkdir -p "$(dirname '/tmp/icon/full.svg')"
+          cat > '/tmp/icon/full.svg' <<'FAJR_EOF_8'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+            <defs><radialGradient id="bg" cx="0.35" cy="0.3" r="0.9"><stop offset="0" stop-color="#14402F"/><stop offset="0.6" stop-color="#0D2B22"/><stop offset="1" stop-color="#061A14"/></radialGradient></defs>
+            <rect width="1024" height="1024" fill="url(#bg)"/>
+            <g transform="translate(512 512) scale(1.1) translate(-512 -512)">
+            <defs>
+              <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#F3D77A"/><stop offset="0.55" stop-color="#D4AF37"/><stop offset="1" stop-color="#A9851F"/>
+              </linearGradient>
+              <mask id="moon">
+                <rect width="1024" height="1024" fill="#fff"/>
+                <circle cx="600" cy="440" r="250" fill="#000"/>
+              </mask>
+            </defs>
+            <!-- crescent -->
+            <circle cx="500" cy="512" r="300" fill="url(#gold)" mask="url(#moon)"/>
+            <!-- star -->
+            <path transform="translate(700 300) scale(1.25)" fill="url(#gold)" d="M0,-52 L14,-16 L52,-16 L21,7 L33,45 L0,22 L-33,45 L-21,7 L-52,-16 L-14,-16 Z"/>
+            <!-- phone handset -->
+            <g transform="translate(590 500) scale(1.05)">
+              <path fill="url(#gold)" d="M-78,-104c10-8 25-6 33,4l28,38c7,9 6,22-2,30l-17,17c12,26 33,47 59,59l17-17c8-8 21-9 30-2l38,28c10,8 12,23 4,33l-18,22c-12,15-33,20-51,13c-74-29-131-86-160-160c-7-18-2-39 13-51z"/>
+            </g>
+          </g>
+          </svg>
+          FAJR_EOF_8
+          mkdir -p "$(dirname '/tmp/icon/afg.svg')"
+          cat > '/tmp/icon/afg.svg' <<'FAJR_EOF_9'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><g transform="translate(530 512) scale(0.92) translate(-512 -512)">
+            <defs>
+              <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#F3D77A"/><stop offset="0.55" stop-color="#D4AF37"/><stop offset="1" stop-color="#A9851F"/>
+              </linearGradient>
+              <mask id="moon">
+                <rect width="1024" height="1024" fill="#fff"/>
+                <circle cx="600" cy="440" r="250" fill="#000"/>
+              </mask>
+            </defs>
+            <!-- crescent -->
+            <circle cx="500" cy="512" r="300" fill="url(#gold)" mask="url(#moon)"/>
+            <!-- star -->
+            <path transform="translate(700 300) scale(1.25)" fill="url(#gold)" d="M0,-52 L14,-16 L52,-16 L21,7 L33,45 L0,22 L-33,45 L-21,7 L-52,-16 L-14,-16 Z"/>
+            <!-- phone handset -->
+            <g transform="translate(590 500) scale(1.05)">
+              <path fill="url(#gold)" d="M-78,-104c10-8 25-6 33,4l28,38c7,9 6,22-2,30l-17,17c12,26 33,47 59,59l17-17c8-8 21-9 30-2l38,28c10,8 12,23 4,33l-18,22c-12,15-33,20-51,13c-74-29-131-86-160-160c-7-18-2-39 13-51z"/>
+            </g>
+          </g></svg>
+          FAJR_EOF_9
+          mkdir -p "$(dirname '/tmp/icon/abg.svg')"
+          cat > '/tmp/icon/abg.svg' <<'FAJR_EOF_10'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+            <defs><radialGradient id="bg" cx="0.35" cy="0.3" r="0.9"><stop offset="0" stop-color="#14402F"/><stop offset="0.6" stop-color="#0D2B22"/><stop offset="1" stop-color="#061A14"/></radialGradient></defs>
+            <rect width="1024" height="1024" fill="url(#bg)"/>
+            </svg>
+          FAJR_EOF_10
+      - name: Render launcher icons
+        run: |
+          RES=android/app/src/main/res
+          cd /tmp/icon
+          rsvg-convert -w 1024 -h 1024 full.svg -o full.png
+          rsvg-convert -w 1024 -h 1024 afg.svg -o afg.png
+          rsvg-convert -w 1024 -h 1024 abg.svg -o abg.png
+          cd "$GITHUB_WORKSPACE"
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n l a <<< "$d"
+            mkdir -p $RES/mipmap-$n
+            convert /tmp/icon/full.png -resize ${l}x${l} $RES/mipmap-$n/ic_launcher.png
+            h=$((l/2))
+            convert /tmp/icon/full.png -resize ${l}x${l} \( +clone -alpha extract -fill black -colorize 100 -fill white -draw "circle $h,$h $h,0" \) -alpha off -compose copy_opacity -composite $RES/mipmap-$n/ic_launcher_round.png
+            convert /tmp/icon/afg.png -resize ${a}x${a} $RES/mipmap-$n/ic_launcher_foreground.png
+            convert /tmp/icon/abg.png -resize ${a}x${a} $RES/mipmap-$n/ic_launcher_background.png
+          done
+          convert /tmp/icon/full.png -resize 512x512 assets/branding/ezy_fajrcall_playstore_512.png
+      - name: Commit generated files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Commit android/, release signing config and Ezy Fajrcall icon"
+          git push origin HEAD:claude/release-signing-and-icon
