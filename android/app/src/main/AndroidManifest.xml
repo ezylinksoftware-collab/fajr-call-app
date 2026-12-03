@@ -25,9 +25,10 @@
     </queries>
 
     <application
-        android:label="Fajr Call"
+        android:label="Ezy Fajrcall"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"
