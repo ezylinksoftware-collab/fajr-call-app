@@ -88,6 +88,19 @@ class AppStore {
     await _p.setStringList('shownAlerts', list);
   }
 
+  /// Running full test cycle: its day key (see isTestDay) and when buddies
+  /// get alerted. testAlertAt is null once the test is finished.
+  int get testDay => _p.getInt('testDay') ?? 0;
+  DateTime? get testAlertAt {
+    final v = _p.getString('testAlertAt') ?? '';
+    return v.isEmpty ? null : DateTime.tryParse(v);
+  }
+
+  Future<void> setTest(int day, DateTime? alertAt) async {
+    await _p.setInt('testDay', day);
+    await _p.setString('testAlertAt', alertAt?.toUtc().toIso8601String() ?? '');
+  }
+
   /// Schedule upload that failed (offline); JSON, retried later.
   String get pendingSchedule => _p.getString('pendingSchedule') ?? '';
   Future<void> setPendingSchedule(String v) =>
