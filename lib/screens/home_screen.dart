@@ -2,6 +2,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../buddy_watch.dart';
 import '../config.dart';
 import '../health.dart';
 import '../scheduler.dart';
@@ -46,7 +47,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) reload();
+    if (state == AppLifecycleState.resumed) {
+      reload();
+      // Pick up friends' new schedules (e.g. a test they just started).
+      BuddyWatch.checkAndReschedule().catchError((_) {});
+    }
   }
 
   /// Re-reads settings (streak may have changed on the call screen).
@@ -319,7 +324,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
               icon: const Icon(Icons.call),
               label: Text(
-                t ? 'இப்போதே டெஸ்ட் கால் செய் (ரிங்டோன் உடன்)' : 'Test Fajr Call Now (With Ringtone)',
+                t ? 'முழு டெஸ்ட் (கால் + ரீ-கால் + நண்பர் அலர்ட்)' : 'Full Test (Call + Retries + Buddy Alert)',
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
