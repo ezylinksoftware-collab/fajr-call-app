@@ -132,6 +132,9 @@ revoke all on function fajr._step(), fajr._due(timestamptz,int,timestamptz) from
 revoke all on function public.fajr_set_token(text,text,text), public.fajr_ack(text,text,text,int),
   public.fajr_watch_status(text,text), public.fajr_my_day(text,text,int),
   public.fajr_due_pushes(), public.fajr_mark_pushed(json), public.fajr_clear_token(text) from public;
+-- The push queue is for the server only, never for phones.
+revoke all on function public.fajr_due_pushes(), public.fajr_mark_pushed(json),
+  public.fajr_clear_token(text) from anon, authenticated;
 grant execute on function public.fajr_set_token(text,text,text), public.fajr_ack(text,text,text,int),
   public.fajr_watch_status(text,text), public.fajr_my_day(text,text,int) to anon, authenticated;
 grant execute on function public.fajr_due_pushes(), public.fajr_mark_pushed(json),
