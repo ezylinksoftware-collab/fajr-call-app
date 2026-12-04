@@ -77,8 +77,8 @@ class BuddyWatch {
           if (next == null || t.isBefore(next)) next = t;
         }
       }
-      // Always look again within 3 hours to pick up schedule changes.
-      final cap = DateTime.now().add(const Duration(hours: 3));
+      // Always look again within an hour to pick up schedule changes.
+      final cap = DateTime.now().add(const Duration(hours: 1));
       if (next == null || next.isAfter(cap)) next = cap;
     } catch (e) {
       debugPrint('buddy check failed: $e');
