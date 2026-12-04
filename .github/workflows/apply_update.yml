@@ -4,14 +4,13 @@ name: One-time apply (reliable Fajr call + buddies)
 # ring files, refreshes pubspec.lock, commits, and deletes itself.
 on:
   push:
-    branches: [ claude/reliable-fajr-alarm-buddies ]
+    branches: [ ezylinksoftware-collab-patch-1 ]
 
 permissions:
   contents: write
 
 jobs:
   apply:
-    if: hashFiles('.github/workflows/apply_update.yml') != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
