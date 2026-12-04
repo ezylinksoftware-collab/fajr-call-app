@@ -12,6 +12,10 @@ import 'store.dart';
 
 int dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
 
+/// Test cycles use fake "days" from 30000000 up, so they never touch a real
+/// Fajr day, the streak, or real alarm ids (their last two digits are 50).
+bool isTestDay(int day) => day >= 30000000;
+
 /// Alarm id for one attempt of one day: yymmdd * 10 + attempt (1..5).
 int alarmIdFor(int day, int attempt) => (day % 1000000) * 10 + attempt;
 
@@ -203,6 +207,14 @@ class FajrScheduler {
       alerts.add(alertTimeFor(first.add(kAttemptSpacing * (total - 1))));
     }
     final fromDay = days.isEmpty ? dayKey(today) + 1 : days.first;
+    // Keep a running test cycle on the server (the upload replaces all rows
+    // from fromDay on, and test days are numerically larger).
+    final ta = s.testAlertAt;
+    if (s.testDay != 0 && ta != null &&
+        ta.isAfter(now.subtract(const Duration(minutes: 30)))) {
+      days.add(s.testDay);
+      alerts.add(ta);
+    }
     await _uploadSchedule(s, fromDay, days, alerts);
   }
 
@@ -221,6 +233,40 @@ class FajrScheduler {
     }
   }
 
+  /// Full test: rings in 10 seconds and then behaves exactly like a real Fajr
+  /// morning (retries, buddy alert after the last miss), but on a test day so
+  /// today's real call and the streak are untouched. False if the master
+  /// switch is off.
+  static Future<bool> startTestCycle() => _locked(() async {
+        final s = await AppStore.load();
+        if (!s.masterOn) return false;
+        if (s.testDay != 0) {
+          for (var k = 1; k <= 5; k++) {
+            await Alarm.stop(alarmIdFor(s.testDay, k));
+          }
+        }
+        final now = DateTime.now();
+        final n = (now.millisecondsSinceEpoch ~/ 10000 % 9000) * 100 + 50;
+        final day = 30000000 + n;
+        final audio = await ringAssetFor(s.ringtone);
+        final first = now.add(const Duration(seconds: 10));
+        final total = s.attempts;
+        for (var k = 1; k <= total; k++) {
+          await Alarm.set(
+            alarmSettings: buildAttemptAlarm(
+              info: AttemptInfo(day, k, total),
+              at: first.add(kAttemptSpacing * (k - 1)),
+              audio: audio,
+              isTamil: s.isTamil,
+            ),
+          );
+        }
+        final alertAt = alertTimeFor(first.add(kAttemptSpacing * (total - 1)));
+        await s.setTest(day, alertAt);
+        unawaited(_updateDay(s, day, alertAt));
+        return true;
+      });
+
   /// User cut the call / did not finish listening: ring again after
   /// [delay], and push the remaining attempts after it. On the last attempt
   /// buddies are alerted after [delay] (right away when the call was cut).
@@ -236,7 +282,9 @@ class FajrScheduler {
     final now = DateTime.now();
     if (info.attempt >= info.total) {
       // That was the last call: alert buddies.
-      unawaited(_updateDay(s, info.day, lastAlertImmediately ? now : now.add(delay)));
+      final at = lastAlertImmediately ? now : now.add(delay);
+      if (isTestDay(info.day)) await s.setTest(info.day, at);
+      unawaited(_updateDay(s, info.day, at));
       return;
     }
     DateTime last = now;
@@ -251,6 +299,7 @@ class FajrScheduler {
         ),
       );
     }
+    if (isTestDay(info.day)) await s.setTest(info.day, alertTimeFor(last));
     unawaited(_updateDay(s, info.day, alertTimeFor(last)));
   }
 
@@ -272,7 +321,9 @@ class FajrScheduler {
     for (var k = 1; k <= 5; k++) {
       await Alarm.stop(alarmIdFor(info.day, k));
     }
-    if (!s.awakeDays.contains(info.day)) {
+    if (isTestDay(info.day)) {
+      await s.setTest(info.day, null);
+    } else if (!s.awakeDays.contains(info.day)) {
       await s.addAwakeDay(info.day);
       s.streak = s.streak + 1;
     }
