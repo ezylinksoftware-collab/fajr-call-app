@@ -71,6 +71,13 @@ android {
             }
         }
     }
+
+    // Release lint crashes on the CI JDK while analysing plugin code
+    // (NoSuchMethodError List.removeLast); it is not needed to build the APK.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 kotlin {
