@@ -3,6 +3,21 @@
 Free Islamic Fajr wake-up app for Android (Flutter). At Fajr time it rings a full-screen
 simulated incoming call, even on a locked or silent phone.
 
+## How the wake-up call works
+
+- The app keeps the next 14 days of Fajr calls armed with Android's alarm-clock API
+  (`alarm` plugin + `USE_EXACT_ALARM`), so it rings on time with the screen off, the
+  phone locked, the app closed, after a reboot, and in silent / Do-not-disturb mode.
+- Each call rings for 60 s (`assets/audio/ring_*.mp3`). Not answered, cut, or the
+  message not heard to 100% → it calls again 2 minutes later, up to 3 calls (3/4/5 in
+  Settings).
+- If the last call is missed too, the user's chosen buddies (2-3 friends who also have
+  the app, linked by 6-letter code in Settings) get a high-priority alert with a Call
+  button. Free: uses the Supabase free plan, see `supabase/README.md`.
+- The main switch on the home screen turns everything off (no rings, no buddy alerts).
+- Code: `lib/scheduler.dart` (alarms + retries), `lib/buddy_api.dart` /
+  `lib/buddy_watch.dart` (buddy alerts), `lib/screens/` (UI).
+
 ## How builds work
 
 Every push to `main` runs `.github/workflows/build_apk.yml` and uploads the APK as the

@@ -1,0 +1,314 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:adhan/adhan.dart';
+import 'package:alarm/alarm.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'buddy_api.dart';
+import 'config.dart';
+import 'store.dart';
+
+int dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
+
+/// Alarm id for one attempt of one day: yymmdd * 10 + attempt (1..5).
+int alarmIdFor(int day, int attempt) => (day % 1000000) * 10 + attempt;
+
+/// What a ringing alarm is about. Stored as JSON in the alarm payload.
+class AttemptInfo {
+  AttemptInfo(this.day, this.attempt, this.total);
+  final int day;
+  final int attempt;
+  final int total;
+
+  String toPayload() =>
+      jsonEncode({'day': day, 'attempt': attempt, 'total': total});
+
+  static AttemptInfo? fromAlarm(AlarmSettings a) {
+    try {
+      final m = jsonDecode(a.payload ?? '') as Map<String, dynamic>;
+      return AttemptInfo(m['day'] as int, m['attempt'] as int, m['total'] as int);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Offline Fajr calculation (Karachi method, Shafi), as before.
+DateTime fajrOn(DateTime date, double lat, double lng) {
+  final params = CalculationMethod.karachi.getParameters()
+    ..madhab = Madhab.shafi;
+  return PrayerTimes(Coordinates(lat, lng), DateComponents.from(date), params)
+      .fajr;
+}
+
+/// When the first call of that date rings, after the user's offsets.
+DateTime firstRingOn(DateTime date, AppStore s) => fajrOn(date, s.lat, s.lng)
+    .subtract(Duration(minutes: s.preFajrMinutes))
+    .add(Duration(minutes: s.adjustMinutes));
+
+/// The next first-ring time from now (for the home screen).
+DateTime nextFirstRing(AppStore s) {
+  final now = DateTime.now();
+  for (var i = 0; i < 3; i++) {
+    final t = firstRingOn(DateTime(now.year, now.month, now.day + i), s);
+    if (t.isAfter(now)) return t;
+  }
+  return firstRingOn(DateTime(now.year, now.month, now.day + 1), s);
+}
+
+/// Buddies get alerted if the user is not awake by this time.
+DateTime alertTimeFor(DateTime lastAttemptStart) =>
+    lastAttemptStart.add(const Duration(seconds: kRingSeconds + 60));
+
+Future<bool> assetExists(String path) async {
+  try {
+    await rootBundle.load(path);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Short (60 s) ring file for the chosen ringtone, so every attempt stops by
+/// itself and the next attempt rings 2 minutes later even if the app is closed.
+Future<String> ringAssetFor(String key) async {
+  const candidates = {
+    'adhan_makkah': ['assets/audio/ring_adhan_makkah.mp3', 'assets/audio/adhan_makkah.wav'],
+    'adhan_madinah': ['assets/audio/ring_adhan_madinah.mp3', 'assets/audio/ring_adhan_makkah.mp3'],
+    'heavy': ['assets/audio/ring_heavy.mp3', 'assets/audio/heavy_alarm.wav'],
+  };
+  for (final c in candidates[key] ?? candidates['adhan_makkah']!) {
+    if (await assetExists(c)) return c;
+  }
+  return 'assets/audio/ring_adhan_makkah.mp3';
+}
+
+/// Full-length file used for the ▶ preview and the test call.
+Future<String> previewAssetFor(String key) async {
+  const candidates = {
+    'adhan_makkah': ['assets/audio/adhan_makkah.mp3', 'assets/audio/adhan_makkah.wav'],
+    'adhan_madinah': ['assets/audio/adhan_madinah.mp3', 'assets/audio/adhan_makkah.mp3'],
+    'heavy': ['assets/audio/ring_heavy.mp3', 'assets/audio/heavy_alarm.wav'],
+  };
+  for (final c in candidates[key] ?? candidates['adhan_makkah']!) {
+    if (await assetExists(c)) return c;
+  }
+  return 'assets/audio/adhan_makkah.wav';
+}
+
+AlarmSettings buildAttemptAlarm({
+  required AttemptInfo info,
+  required DateTime at,
+  required String audio,
+  required bool isTamil,
+}) {
+  final retry = info.attempt > 1;
+  return AlarmSettings(
+    id: alarmIdFor(info.day, info.attempt),
+    dateTime: at,
+    assetAudioPath: audio,
+    loopAudio: false, // 60 s ring, then stops; next attempt is pre-scheduled
+    vibrate: true,
+    warningNotificationOnKill: false,
+    androidFullScreenIntent: true,
+    allowAlarmOverlap: true,
+    androidStopAlarmOnTermination: false, // swiping the app away must not stop it
+    androidStaleAfter: const Duration(minutes: 20),
+    androidAlarmClock: true, // exempt from Doze / battery saver
+    payload: info.toPayload(),
+    volumeSettings: VolumeSettings.fade(
+      volume: 1.0,
+      fadeDuration: const Duration(seconds: 5),
+      volumeEnforced: true,
+    ),
+    notificationSettings: NotificationSettings(
+      title: isTamil
+          ? (retry
+              ? 'ஃபஜர் கால் – மீண்டும் அழைப்பு (${info.attempt}/${info.total})'
+              : 'ஃபஜர் கால் (Fajr Call)')
+          : (retry
+              ? 'Fajr Call – retry ${info.attempt}/${info.total}'
+              : 'Fajr Call'),
+      body: isTamil
+          ? 'தூக்கத்தை விட தொழுகை மேலானது! தொட்டு கால் எடுங்கள்.'
+          : 'Prayer is better than sleep! Tap to answer.',
+      androidStopAlarmOnDismiss: false,
+    ),
+  );
+}
+
+class FajrScheduler {
+  /// Serialises alarm changes so two refreshes never interleave.
+  static Future<void> _chain = Future.value();
+  static Future<T> _locked<T>(Future<T> Function() f) {
+    final next = _chain.then((_) => f());
+    _chain = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  /// Re-arms the next [kDaysAhead] days of calls (or clears everything when the
+  /// master switch is off) and syncs the buddy server. Never touches a day
+  /// whose first call already started, so a retry in progress is kept.
+  static Future<void> refresh() => _locked(_refresh);
+
+  static Future<void> _refresh() async {
+    final s = await AppStore.load();
+    final existing = await Alarm.getAlarms();
+
+    // Remove alarms from the old app version (fixed ids 101 / 102).
+    for (final a in existing.where((a) => a.id == 101 || a.id == 102)) {
+      await Alarm.stop(a.id);
+    }
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    if (!s.masterOn) {
+      for (final a in existing.where((a) => a.id != kTestCallId)) {
+        await Alarm.stop(a.id);
+      }
+      await _uploadSchedule(s, dayKey(today), const [], const []);
+      return;
+    }
+
+    final audio = await ringAssetFor(s.ringtone);
+    final awake = s.awakeDays;
+    final days = <int>[];
+    final alerts = <DateTime>[];
+
+    for (var i = 0; i <= kDaysAhead; i++) {
+      final date = DateTime(today.year, today.month, today.day + i);
+      final first = firstRingOn(date, s);
+      if (!first.isAfter(now)) continue; // already started or past
+      final day = dayKey(date);
+      // Clear whatever this day had (attempt count may have changed).
+      for (final a in existing) {
+        if (a.id ~/ 10 == day % 1000000) await Alarm.stop(a.id);
+      }
+      if (awake.contains(day)) continue;
+      final total = s.attempts;
+      for (var k = 1; k <= total; k++) {
+        await Alarm.set(
+          alarmSettings: buildAttemptAlarm(
+            info: AttemptInfo(day, k, total),
+            at: first.add(kAttemptSpacing * (k - 1)),
+            audio: audio,
+            isTamil: s.isTamil,
+          ),
+        );
+      }
+      days.add(day);
+      alerts.add(alertTimeFor(first.add(kAttemptSpacing * (total - 1))));
+    }
+    final fromDay = days.isEmpty ? dayKey(today) + 1 : days.first;
+    await _uploadSchedule(s, fromDay, days, alerts);
+  }
+
+  static Future<void> _uploadSchedule(
+      AppStore s, int fromDay, List<int> days, List<DateTime> alerts) async {
+    try {
+      await BuddyApi(s).setSchedule(fromDay, days, alerts);
+      await s.setPendingSchedule('');
+    } catch (e) {
+      debugPrint('schedule upload failed: $e');
+      await s.setPendingSchedule(jsonEncode({
+        'from': fromDay,
+        'days': days,
+        'alerts': alerts.map((e) => e.toUtc().toIso8601String()).toList(),
+      }));
+    }
+  }
+
+  /// User cut the call / did not finish listening: ring again after
+  /// [delay], and push the remaining attempts after it. On the last attempt
+  /// buddies are alerted after [delay] (right away when the call was cut).
+  static Future<void> pushRemainingAttempts(AttemptInfo info, Duration delay,
+          {bool lastAlertImmediately = true}) =>
+      _locked(() => _pushRemaining(info, delay, lastAlertImmediately));
+
+  static Future<void> _pushRemaining(
+      AttemptInfo info, Duration delay, bool lastAlertImmediately) async {
+    final s = await AppStore.load();
+    if (!s.masterOn) return;
+    final audio = await ringAssetFor(s.ringtone);
+    final now = DateTime.now();
+    if (info.attempt >= info.total) {
+      // That was the last call: alert buddies.
+      unawaited(_updateDay(s, info.day, lastAlertImmediately ? now : now.add(delay)));
+      return;
+    }
+    DateTime last = now;
+    for (var k = info.attempt + 1; k <= info.total; k++) {
+      last = now.add(delay).add(kAttemptSpacing * (k - info.attempt - 1));
+      await Alarm.set(
+        alarmSettings: buildAttemptAlarm(
+          info: AttemptInfo(info.day, k, info.total),
+          at: last,
+          audio: audio,
+          isTamil: s.isTamil,
+        ),
+      );
+    }
+    unawaited(_updateDay(s, info.day, alertTimeFor(last)));
+  }
+
+  static Future<void> _updateDay(AppStore s, int day, DateTime alertAt) async {
+    try {
+      await BuddyApi(s).updateDay(day, alertAt);
+    } catch (e) {
+      debugPrint('updateDay failed: $e');
+    }
+  }
+
+  /// User listened to the whole message: stop the rest of today's calls,
+  /// count the streak and tell the server (so buddies are NOT alerted).
+  static Future<int> markAwake(AttemptInfo info) =>
+      _locked(() => _markAwake(info));
+
+  static Future<int> _markAwake(AttemptInfo info) async {
+    final s = await AppStore.load();
+    for (var k = 1; k <= 5; k++) {
+      await Alarm.stop(alarmIdFor(info.day, k));
+    }
+    if (!s.awakeDays.contains(info.day)) {
+      await s.addAwakeDay(info.day);
+      s.streak = s.streak + 1;
+    }
+    // Remember first, so an offline phone retries later; then try now.
+    await s.setPendingAwake({...s.pendingAwake, info.day}.toList());
+    unawaited(flushPending());
+    return s.streak;
+  }
+
+  /// Retries anything that failed while offline.
+  static Future<void> flushPending() async {
+    final s = await AppStore.load();
+    if (s.pendingSchedule.isNotEmpty) {
+      try {
+        final m = jsonDecode(s.pendingSchedule) as Map<String, dynamic>;
+        await BuddyApi(s).setSchedule(
+          m['from'] as int,
+          (m['days'] as List).cast<int>(),
+          (m['alerts'] as List).map((e) => DateTime.parse(e as String)).toList(),
+        );
+        await s.setPendingSchedule('');
+      } catch (e) {
+        debugPrint('pending schedule still failing: $e');
+      }
+    }
+    final pending = s.pendingAwake;
+    if (pending.isNotEmpty) {
+      final left = <int>[];
+      for (final d in pending) {
+        try {
+          await BuddyApi(s).markAwake(d);
+        } catch (_) {
+          left.add(d);
+        }
+      }
+      await s.setPendingAwake(left);
+    }
+  }
+}

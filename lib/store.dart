@@ -1,0 +1,101 @@
+import 'dart:math';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// All persisted settings. Always created through [AppStore.load], which
+/// reloads from disk so the main app and background jobs see the same data.
+class AppStore {
+  AppStore._(this._p);
+  final SharedPreferences _p;
+
+  static Future<AppStore> load() async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    return AppStore._(p);
+  }
+
+  bool get isTamil => _p.getBool('isTamil') ?? true;
+  set isTamil(bool v) => _p.setBool('isTamil', v);
+
+  /// Master switch. When false nothing rings and buddies are not alerted.
+  bool get masterOn => _p.getBool('alarmEnabled') ?? false;
+  set masterOn(bool v) => _p.setBool('alarmEnabled', v);
+
+  int get attempts {
+    final v = _p.getInt('maxRetries') ?? 3;
+    return v.clamp(1, 5);
+  }
+
+  set attempts(int v) => _p.setInt('maxRetries', v);
+
+  int get preFajrMinutes => _p.getInt('preFajrMinutes') ?? 0;
+  set preFajrMinutes(int v) => _p.setInt('preFajrMinutes', v);
+
+  /// Manual fine-tune of the calculated Fajr time, in minutes (-30..+30).
+  int get adjustMinutes => _p.getInt('adjustMinutes') ?? 0;
+  set adjustMinutes(int v) => _p.setInt('adjustMinutes', v);
+
+  int get streak => _p.getInt('streakCount') ?? 0;
+  set streak(int v) => _p.setInt('streakCount', v);
+
+  String get ringtone => _p.getString('selectedRingtone') ?? 'adhan_makkah';
+  set ringtone(String v) => _p.setString('selectedRingtone', v);
+
+  double get lat => _p.getDouble('lat') ?? 10.7672;
+  double get lng => _p.getDouble('lng') ?? 79.8449;
+  String get locationName => _p.getString('locationName') ?? 'Nagapattinam';
+  Future<void> setLocation(double lat, double lng, String name) async {
+    await _p.setDouble('lat', lat);
+    await _p.setDouble('lng', lng);
+    await _p.setString('locationName', name);
+  }
+
+  // ---- Wake-up buddy identity ----
+  String get myName => _p.getString('myName') ?? '';
+  set myName(String v) => _p.setString('myName', v);
+  String get myPhone => _p.getString('myPhone') ?? '';
+  set myPhone(String v) => _p.setString('myPhone', v);
+
+  /// 6-letter code given by the server. Empty until registered.
+  String get myCode => _p.getString('buddyCode') ?? '';
+  set myCode(String v) => _p.setString('buddyCode', v);
+
+  /// Random per-install secret that proves this phone owns [myCode].
+  String get mySecret {
+    var s = _p.getString('buddySecret') ?? '';
+    if (s.isEmpty) {
+      final r = Random.secure();
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      s = List.generate(32, (_) => chars[r.nextInt(chars.length)]).join();
+      _p.setString('buddySecret', s);
+    }
+    return s;
+  }
+
+  /// Days (yyyymmdd) on which the user fully listened = woke up.
+  Set<int> get awakeDays =>
+      (_p.getStringList('awakeDays') ?? []).map(int.parse).toSet();
+  Future<void> addAwakeDay(int day) async {
+    final keep = awakeDays.where((d) => d >= day - 100).toSet()..add(day);
+    await _p.setStringList('awakeDays', keep.map((e) => '$e').toList());
+  }
+
+  /// Buddy alerts already shown, as "CODE:day", so we never alert twice.
+  Set<String> get shownAlerts => (_p.getStringList('shownAlerts') ?? []).toSet();
+  Future<void> addShownAlert(String key) async {
+    final list = (_p.getStringList('shownAlerts') ?? [])..add(key);
+    if (list.length > 60) list.removeRange(0, list.length - 60);
+    await _p.setStringList('shownAlerts', list);
+  }
+
+  /// Schedule upload that failed (offline); JSON, retried later.
+  String get pendingSchedule => _p.getString('pendingSchedule') ?? '';
+  Future<void> setPendingSchedule(String v) =>
+      _p.setString('pendingSchedule', v);
+
+  /// Awake reports that failed to upload (offline), as yyyymmdd.
+  List<int> get pendingAwake =>
+      (_p.getStringList('pendingAwake') ?? []).map(int.parse).toList();
+  Future<void> setPendingAwake(List<int> days) =>
+      _p.setStringList('pendingAwake', days.map((e) => '$e').toList());
+}
