@@ -99,7 +99,9 @@ class _FajrCallAppState extends State<FajrCallApp> {
     if (ctx == null || !ctx.mounted) return;
     final t = fresh.isTamil;
     String? msg;
-    if (outcome == CallOutcome.awake) {
+    if (outcome == CallOutcome.awake && isTestDay(info.day)) {
+      msg = t ? 'டெஸ்ட் முடிந்தது ✅ நண்பர்களுக்கு அலர்ட் போகாது.' : 'Test finished ✅ Buddies will not be alerted.';
+    } else if (outcome == CallOutcome.awake) {
       msg = t ? 'மாஷா அல்லாஹ்! தொடர் சாதனை: ${fresh.streak} நாட்கள்' : 'Masha Allah! Fajr streak: ${fresh.streak} days';
     } else if (outcome == CallOutcome.notFinished) {
       msg = info.attempt < info.total
@@ -111,19 +113,36 @@ class _FajrCallAppState extends State<FajrCallApp> {
     }
   }
 
+  /// Full test: the real call cycle (retries + buddy alert), starting in
+  /// 10 seconds, without touching today's real call or the streak.
   Future<void> _openTestCall() async {
-    final nav = navigatorKey.currentState;
-    if (nav == null) return;
+    final ctx = navigatorKey.currentContext;
+    if (ctx == null) return;
     final store = await AppStore.load();
-    final asset = await previewAssetFor(store.ringtone);
-    await nav.push<CallOutcome>(MaterialPageRoute(
-      builder: (_) => IncomingCallScreen(
-        alarmId: kTestCallId,
-        info: null,
-        isTamil: store.isTamil,
-        testRingtoneAsset: asset,
+    final t = store.isTamil;
+    final ok = await FajrScheduler.startTestCycle();
+    if (!ctx.mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+        backgroundColor: kCard,
+        content: Text(t ? 'முதலில் மெயின் சுவிட்சை ON செய்யுங்கள்.' : 'Turn the main switch ON first.'),
+      ));
+      return;
+    }
+    final n = store.attempts;
+    await showDialog<void>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        backgroundColor: kCard,
+        title: Text(t ? 'முழு டெஸ்ட் ஆரம்பம்' : 'Full test started'),
+        content: Text(t
+            ? '10 வினாடியில் கால் வரும். நிஜ ஃபஜர் மாதிரியே:\n\n• கட் செய்தால் அல்லது முழுசா கேட்காமல் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் வரும்.\n• எடுக்காமல் விட்டால் 1 நிமிடம் அடித்து, 2 நிமிடம் கழித்து மீண்டும் வரும்.\n• $n கால்களும் மிஸ் ஆனால் நண்பர்களுக்கு அலர்ட் போகும்.\n\nநண்பர் ஃபோனில் இப்போதே ஒருமுறை ஆப்பை திறந்து மூடச் சொல்லுங்கள் (டெஸ்ட் நேரம் அவருக்கு தெரிய).\n\nஃபோனை லாக் செய்தும் டெஸ்ட் செய்யலாம். இன்றைய நிஜ ஃபஜர் கால் மாறாது.'
+            : 'The call rings in 10 seconds and then works exactly like a real Fajr morning:\n\n• Cut it, or stop before the message ends, and it calls again in 2 minutes.\n• Ignore it and it rings for 1 minute, then again 2 minutes later.\n• After all $n calls are missed, your buddies get an alert.\n\nAsk your buddy to open the app once now, so their phone knows about this test.\n\nYou can lock the phone to test that too. Today\'s real Fajr call is not changed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(t ? 'சரி' : 'OK')),
+        ],
       ),
-    ));
+    );
   }
 
   @override
