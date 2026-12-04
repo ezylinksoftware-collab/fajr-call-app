@@ -29,3 +29,23 @@ const int kRefreshJobId = 7001;
 const int kBuddyCheckJobId = 7002;
 
 const List<int> kAttemptChoices = [3, 4, 5];
+
+/// Firebase (push for buddy alerts) is configured natively in
+/// android/app/src/main/res/values/firebase.xml (values from
+/// google-services.json). Without it, buddy alerts fall back to background
+/// polling + alarms armed ahead of time.
+
+/// Escalation: buddy 1 is alerted at the alert time, buddy 2 this much
+/// later, buddy 3 after that, ... (must match fajr._step() on the server).
+const Duration kEscalationStep = Duration(minutes: 5);
+
+/// When a buddy presses "Call now", the next buddies wait this long.
+const Duration kAckHold = Duration(minutes: 10);
+
+/// After the last call is missed, the user's own phone rings this many more
+/// times (loud, looping) while buddies are being alerted.
+const int kFinalRounds = 3;
+
+/// Owner contact shown in the app.
+const String kEzyLinkPhone = '+919840277270';
+const String kEzyLinkPhoneLabel = '+91 98402 77270';

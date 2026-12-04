@@ -208,6 +208,10 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                     Text(
                       info == null
                           ? (t ? 'டெஸ்ட் கால்' : 'Test call')
+                          : info.isFinal
+                          ? (t
+                              ? '🚨 நண்பர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
+                              : '🚨 Your buddies have been alerted')
                           : (t
                               ? 'அழைப்பு ${info.attempt} / ${info.total}'
                               : 'Call ${info.attempt} / ${info.total}'),

@@ -266,15 +266,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Text(t ? 'இன்னும் யாரும் இல்லை. 2-3 நண்பர்களை சேர்க்கவும்.' : 'None yet. Add 2-3 friends.',
                               style: const TextStyle(color: Colors.white54)),
                         ),
-                      ...myBuddies.map((p) => ListTile(
+                      if (myBuddies.isNotEmpty)
+                        Text(
+                          t
+                              ? 'வரிசைப்படி அலர்ட்: 1வது நண்பர் முதலில். 5 நிமிடத்தில் நீங்கள் எழவில்லை என்றால் 2வது, பிறகு 3வது...'
+                              : 'Alerted in order: buddy 1 first. Still not awake 5 minutes later? Buddy 2, then buddy 3...',
+                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        ),
+                      ...myBuddies.indexed.map((e) => ListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.person, color: Color(0xFF10B981)),
-                            title: Text(p.name.isEmpty ? p.code : p.name),
-                            subtitle: Text(p.code),
+                            leading: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: const Color(0xFF10B981),
+                              child: Text('${e.$1 + 1}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            ),
+                            title: Text(e.$2.name.isEmpty ? e.$2.code : e.$2.name),
+                            subtitle: Text(e.$2.code),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                              onPressed: busy ? null : () => _removeBuddy(p),
+                              onPressed: busy ? null : () => _removeBuddy(e.$2),
                             ),
                           )),
                       const SizedBox(height: 8),
@@ -371,6 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ]),
               ),
+              ezyLinkFooter(),
             ],
           ),
         ),

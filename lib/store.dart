@@ -21,6 +21,9 @@ class AppStore {
   bool get masterOn => _p.getBool('alarmEnabled') ?? false;
   set masterOn(bool v) => _p.setBool('alarmEnabled', v);
 
+  /// The user has ever touched the master switch.
+  bool get masterChosen => _p.containsKey('alarmEnabled');
+
   int get attempts {
     final v = _p.getInt('maxRetries') ?? 3;
     return v.clamp(1, 5);
@@ -111,4 +114,22 @@ class AppStore {
       (_p.getStringList('pendingAwake') ?? []).map(int.parse).toList();
   Future<void> setPendingAwake(List<int> days) =>
       _p.setStringList('pendingAwake', days.map((e) => '$e').toList());
+
+  /// First-launch setup (all permissions) finished.
+  bool get setupDone => _p.getBool('setupDone') ?? false;
+  set setupDone(bool v) => _p.setBool('setupDone', v);
+
+  /// User confirmed Autostart / background is allowed (Xiaomi, Oppo, ...).
+  /// Android cannot report this, so we trust the user's tick.
+  bool get autostartDone => _p.getBool('autostartDone') ?? false;
+  set autostartDone(bool v) => _p.setBool('autostartDone', v);
+
+  /// Buddy alarms armed ahead of time on this phone, as "CODE:day".
+  Set<String> get armedBuddy => (_p.getStringList('armedBuddy') ?? []).toSet();
+  Future<void> setArmedBuddy(Set<String> v) =>
+      _p.setStringList('armedBuddy', v.toList());
+
+  /// Last push token sent to the server.
+  String get sentToken => _p.getString('sentToken') ?? '';
+  Future<void> setSentToken(String v) => _p.setString('sentToken', v);
 }

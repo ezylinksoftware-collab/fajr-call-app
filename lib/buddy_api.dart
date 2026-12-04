@@ -25,13 +25,31 @@ class BuddyPerson {
 
 class WatchSession {
   WatchSession(this.code, this.name, this.phone, this.day, this.alertAt,
-      this.awake);
+      this.awake,
+      {this.rank = 0, this.ackedBy, this.ackedAt});
   final String code;
   final String name;
   final String phone;
   final int day;
   final DateTime alertAt;
   final bool awake;
+
+  /// My place in this person's buddy list (0 = first to be alerted).
+  final int rank;
+
+  /// Another buddy who pressed "Call now", and when.
+  final String? ackedBy;
+  final DateTime? ackedAt;
+
+  /// When I (buddy number [rank]) should be alerted. Same rule as the
+  /// server's fajr._due().
+  DateTime get dueAt {
+    final mine = alertAt.add(kEscalationStep * rank);
+    final a = ackedAt;
+    if (a == null) return mine;
+    final hold = a.add(kAckHold);
+    return hold.isAfter(mine) ? hold : mine;
+  }
 }
 
 /// Talks to the free Supabase backend through plain HTTPS RPC calls.
@@ -69,6 +87,7 @@ class BuddyApi {
         'too_many_buddies',
         'self_buddy',
         'auth_failed',
+        'not_buddy',
       ]) {
         if (msg.contains(known)) code = known;
       }
@@ -172,8 +191,32 @@ class BuddyApi {
         m['day'] as int,
         DateTime.parse(m['alert_at'] as String),
         m['awake'] as bool,
+        rank: (m['rank'] as int?) ?? 0,
+        ackedBy: m['acked_by'] as String?,
+        ackedAt: m['acked_at'] == null
+            ? null
+            : DateTime.parse(m['acked_at'] as String),
       );
     }).toList();
     return (now, list);
+  }
+
+  /// Saves this phone's push token so buddy alerts arrive instantly.
+  Future<void> setToken(String token) async {
+    await ensureRegistered();
+    await _rpc('fajr_set_token', {..._auth, 'p_token': token});
+  }
+
+  /// I pressed "Call now" for [ownerCode]: the next buddies wait.
+  Future<void> ack(String ownerCode, int day) async {
+    await _rpc('fajr_ack', {..._auth, 'p_owner_code': ownerCode, 'p_day': day});
+  }
+
+  /// My own session for [day]: (awake, buddy who is calling me).
+  Future<(bool, String?)> myDay(int day) async {
+    if (store.myCode.isEmpty) return (false, null);
+    final j = await _rpc('fajr_my_day', {..._auth, 'p_day': day});
+    if (j is! Map) return (false, null);
+    return ((j['awake'] as bool?) ?? false, j['acked_by'] as String?);
   }
 }

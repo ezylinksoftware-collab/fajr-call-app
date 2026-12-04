@@ -9,6 +9,7 @@ import '../scheduler.dart';
 import '../store.dart';
 import 'incoming_call_screen.dart';
 import 'settings_screen.dart';
+import 'setup_screen.dart';
 import 'ui.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -143,18 +144,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (store.masterOn) await FajrScheduler.refresh();
   }
 
-  String _healthLabel(String id) {
-    switch (id) {
-      case 'notifications':
-        return t ? 'நோட்டிஃபிகேஷன் அனுமதி' : 'Notifications allowed';
-      case 'exact':
-        return t ? 'சரியான நேர அலாரம் அனுமதி' : 'Exact alarm allowed';
-      case 'fullscreen':
-        return t ? 'லாக் ஸ்க்ரீனில் முழு திரை கால்' : 'Full-screen call on lock screen';
-      case 'battery':
-        return t ? 'பேட்டரி கட்டுப்பாடு இல்லை (Unrestricted)' : 'Battery: unrestricted';
-    }
-    return id;
+  Future<void> _openSetup() async {
+    await stopPreview();
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute<bool>(builder: (_) => const SetupScreen()));
+    await reload();
   }
 
   @override
@@ -277,26 +271,27 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: allOk ? kCard : const Color(0xFF3A1D10),
+                  color: allOk ? kCard : const Color(0xFF4A0F0F),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: allOk ? const Color(0xFF10B981) : Colors.orangeAccent),
+                  border: Border.all(color: allOk ? const Color(0xFF10B981) : Colors.redAccent, width: allOk ? 1 : 2),
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
                     allOk
                         ? (t ? '✅ ஃபோன் தயார் – ஸ்க்ரீன் ஆஃப், லாக், சைலண்டிலும் அடிக்கும்' : '✅ Phone ready – rings even when locked, screen off or silent')
-                        : (t ? '⚠️ சரியான நேரத்தில் அடிக்க இவற்றை அனுமதிக்கவும்' : '⚠️ Allow these so the call rings on time'),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: allOk ? const Color(0xFF10B981) : Colors.orangeAccent),
+                        : (t ? '⛔ அனுமதி இல்லை! இது இல்லாமல் ஆப் வேலை செய்யாது' : '⛔ Permission missing! The app will NOT work without it'),
+                    style: TextStyle(fontWeight: FontWeight.bold, color: allOk ? const Color(0xFF10B981) : Colors.redAccent),
                   ),
                   const SizedBox(height: 6),
                   ...health.map((h) => Row(children: [
                         Icon(h.ok ? Icons.check_circle : Icons.error,
-                            size: 18, color: h.ok ? const Color(0xFF10B981) : Colors.orangeAccent),
+                            size: 18, color: h.ok ? const Color(0xFF10B981) : Colors.redAccent),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(_healthLabel(h.id), style: const TextStyle(fontSize: 13))),
+                        Expanded(child: Text(healthLabel(h.id, t), style: const TextStyle(fontSize: 13))),
                         if (!h.ok)
                           TextButton(
                             onPressed: () async {
+                              if (h.id == 'autostart') return _openSetup();
                               await Health.fix(h.id);
                               await _checkHealth();
                             },
@@ -304,12 +299,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           ),
                       ])),
                   if (!allOk) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      t
-                          ? 'Xiaomi / Oppo / Vivo / Realme ஃபோன்களில்: Settings > Apps > Ezy Fajrcall > Autostart ஆன் செய்யவும், Battery saver-ல் "No restrictions" வைக்கவும்.'
-                          : 'On Xiaomi / Oppo / Vivo / Realme: Settings > Apps > Ezy Fajrcall > turn on Autostart, and set Battery to "No restrictions".',
-                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _openSetup,
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+                        icon: const Icon(Icons.build),
+                        label: Text(t ? 'இப்போதே சரி செய்' : 'Fix now'),
+                      ),
                     ),
                   ],
                 ]),
@@ -372,6 +370,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),
+            ezyLinkFooter(),
           ],
         ),
       ),
