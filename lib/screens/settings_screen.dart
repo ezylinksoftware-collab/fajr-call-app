@@ -75,7 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'buddy_not_found':
         return t ? 'இந்த கோட் கிடைக்கவில்லை. சரியாக உள்ளதா பாருங்கள்.' : 'Code not found. Please check it.';
       case 'too_many_buddies':
-        return t ? 'அதிகபட்சம் 5 நண்பர்கள் மட்டும்.' : 'Maximum 5 buddies.';
+        return t ? 'அதிகபட்சம் 3 நண்பர்கள் மட்டும்.' : 'Maximum 3 buddies.';
       case 'self_buddy':
         return t ? 'உங்கள் சொந்த கோட்டை சேர்க்க முடியாது.' : 'You cannot add your own code.';
       default:
@@ -269,8 +269,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       if (myBuddies.isNotEmpty)
                         Text(
                           t
-                              ? 'வரிசைப்படி அலர்ட்: 1வது நண்பர் முதலில். 5 நிமிடத்தில் நீங்கள் எழவில்லை என்றால் 2வது, பிறகு 3வது...'
-                              : 'Alerted in order: buddy 1 first. Still not awake 5 minutes later? Buddy 2, then buddy 3...',
+                              ? 'வரிசைப்படி அலர்ட்: 1வது நண்பர் முதலில். 2 நிமிடத்தில் அவர் "கால் செய்" அழுத்தவில்லை என்றால் 2வது, பிறகு 3வது (அதிகபட்சம் 3).'
+                              : 'Alerted in order: buddy 1 first. If they don\'t press "Call now" within 2 minutes: buddy 2, then buddy 3 (max 3).',
                           style: const TextStyle(color: Colors.white54, fontSize: 11),
                         ),
                       ...myBuddies.indexed.map((e) => ListTile(

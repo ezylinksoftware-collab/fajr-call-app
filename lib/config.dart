@@ -37,14 +37,14 @@ const List<int> kAttemptChoices = [3, 4, 5];
 
 /// Escalation: buddy 1 is alerted at the alert time, buddy 2 this much
 /// later, buddy 3 after that, ... (must match fajr._step() on the server).
-const Duration kEscalationStep = Duration(minutes: 5);
+const Duration kEscalationStep = Duration(minutes: 2);
 
 /// When a buddy presses "Call now", the next buddies wait this long.
-const Duration kAckHold = Duration(minutes: 10);
+const Duration kAckHold = Duration(minutes: 5);
 
-/// After the last call is missed, the user's own phone rings this many more
-/// times (loud, looping) while buddies are being alerted.
-const int kFinalRounds = 3;
+/// Extra loud rounds on the user's own phone after the last missed call.
+/// 0 = the phone goes silent and the buddies take over (user's choice).
+const int kFinalRounds = 0;
 
 /// Owner contact shown in the app.
 const String kEzyLinkPhone = '+919840277270';
