@@ -58,6 +58,9 @@ Widget ezyLinkFooter() {
           SizedBox(width: 4),
           Text(kEzyLinkPhoneLabel, style: TextStyle(color: Colors.white54, fontSize: 12)),
         ]),
+        SizedBox(height: 4),
+        Text('Ezy Fajrcall v$kAppVersion ($kAppBuild)',
+            style: TextStyle(color: Colors.white38, fontSize: 11)),
       ]),
     ),
   );

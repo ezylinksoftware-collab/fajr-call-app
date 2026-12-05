@@ -26,7 +26,16 @@ Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   await _initFirebase();
-  await Alarm.init();
+  try {
+    await initNotifications();
+  } catch (e) {
+    debugPrint('notifications init failed: $e');
+  }
+  try {
+    await Alarm.init();
+  } catch (e) {
+    debugPrint('alarm init failed: $e');
+  }
   await BuddyWatch.onPush(message.data);
 }
 

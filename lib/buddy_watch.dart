@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:alarm/alarm.dart';
@@ -85,6 +86,15 @@ final FlutterLocalNotificationsPlugin notifications =
 
 const _channelId = 'buddy_info';
 
+/// Loud channel for "your friend has not woken up". The server's push also
+/// names this channel, so Android itself shows it (with the alarm tone, even
+/// in silent mode) if the app could not start in time.
+const kBuddyAlarmChannel = 'buddy_alarm';
+const _alarmTone = UriAndroidNotificationSound('content://settings/system/alarm_alert');
+
+/// Tag of the system notification the push shows for one friend + morning.
+String buddyPushTag(String code, int day) => 'buddy-$code-$day';
+
 Future<void> initNotifications() async {
   await notifications.initialize(
     settings: const InitializationSettings(
@@ -100,6 +110,56 @@ Future<void> initNotifications() async {
         description: 'A friend is calling to wake you, etc.',
         importance: Importance.high,
       ));
+  await notifications
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(const AndroidNotificationChannel(
+        kBuddyAlarmChannel,
+        'Buddy emergency alarm',
+        description: 'Rings loudly when a friend has not woken up for Fajr.',
+        importance: Importance.max,
+        playSound: true,
+        sound: _alarmTone,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        enableVibration: true,
+      ));
+}
+
+/// Last resort when the loud alarm could not be started: a full-screen,
+/// repeating (insistent) alarm notification. Tapping it opens the app.
+Future<void> showBuddyAlarmNotification(BuddyAlert a, bool isTamil) {
+  final n = a.displayName;
+  return notifications.show(
+    id: buddyAlarmIdFor(a.code, a.day) % 100000000,
+    title: isTamil ? '🚨 $n ஃபஜருக்கு எழவில்லை!' : '🚨 $n has not woken up for Fajr!',
+    body: isTamil ? 'இப்போதே $n-க்கு கால் செய்து எழுப்புங்கள்.' : 'Call $n now and wake them up.',
+    payload: a.toPayload(),
+    notificationDetails: NotificationDetails(
+      android: AndroidNotificationDetails(
+        kBuddyAlarmChannel,
+        'Buddy emergency alarm',
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        fullScreenIntent: true,
+        playSound: true,
+        sound: _alarmTone,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        additionalFlags: Int32List.fromList(<int>[4]), // FLAG_INSISTENT: repeat sound
+        visibility: NotificationVisibility.public,
+        ongoing: true,
+        autoCancel: true,
+      ),
+    ),
+  );
+}
+
+/// Removes the push's own system notification and our fallback one.
+Future<void> clearBuddyNotifications(String code, int day) async {
+  try {
+    await notifications.cancel(id: 0, tag: buddyPushTag(code, day));
+    await notifications.cancel(id: buddyAlarmIdFor(code, day) % 100000000);
+  } catch (_) {}
 }
 
 /// Small info notification (not an alarm).
@@ -121,14 +181,22 @@ class BuddyWatch {
     await s.addShownAlert(a.key);
     final armed = s.armedBuddy..remove(a.key);
     await s.setArmedBuddy(armed);
-    await Alarm.set(
-        alarmSettings: buildBuddyAlarm(
-            a, DateTime.now().add(const Duration(seconds: 2)), s.isTamil));
+    try {
+      await Alarm.set(
+          alarmSettings: buildBuddyAlarm(
+              a, DateTime.now().add(const Duration(seconds: 2)), s.isTamil));
+    } catch (e) {
+      debugPrint('buddy alarm failed, using notification: $e');
+      // Opening the app (tap) then rings the full alarm screen.
+      await s.removeShownAlert(a.key);
+      await showBuddyAlarmNotification(a, s.isTamil);
+    }
   }
 
   /// The person woke up (or is no longer watched): silence and disarm.
   static Future<void> stopFor(AppStore s, String code, int day) async {
     await Alarm.stop(buddyAlarmIdFor(code, day));
+    await clearBuddyNotifications(code, day);
     final armed = s.armedBuddy..remove('$code:$day');
     await s.setArmedBuddy(armed);
   }
@@ -232,6 +300,7 @@ class BuddyWatch {
 Future<void> buddyCheckCallback() async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  await initNotifications().catchError((_) {});
   await Alarm.init();
   await BuddyWatch.checkAndReschedule();
 }

@@ -7,6 +7,7 @@ import '../config.dart';
 import '../health.dart';
 import '../scheduler.dart';
 import '../store.dart';
+import '../updater.dart';
 import 'incoming_call_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -37,6 +38,9 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     store = widget.store;
     WidgetsBinding.instance.addObserver(this);
     _checkHealth();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Updater.check(context, t);
+    });
   }
 
   @override

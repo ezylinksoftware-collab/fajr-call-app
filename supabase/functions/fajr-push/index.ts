@@ -85,7 +85,24 @@ Deno.serve(async () => {
             day: String(it.day),
             rank: String(it.rank),
           },
-          android: { priority: "HIGH", ttl: "900s" },
+          android: it.kind === "alert"
+            ? {
+                priority: "HIGH",
+                ttl: "900s",
+                // Shown by Android itself (loud alarm channel) even if the app
+                // cannot start; the app also rings its full-screen alarm.
+                notification: {
+                  channel_id: "buddy_alarm",
+                  tag: `buddy-${it.owner_code}-${it.day}`,
+                  title: `🚨 ${it.owner_name || it.owner_code} ஃபஜருக்கு எழவில்லை! / has not woken up!`,
+                  body: "இப்போதே கால் செய்து எழுப்புங்கள். Call now and wake them up.",
+                  notification_priority: "PRIORITY_MAX",
+                  visibility: "PUBLIC",
+                  default_vibrate_timings: true,
+                  default_sound: false,
+                },
+              }
+            : { priority: "HIGH", ttl: "900s" },
         },
       }),
     });
