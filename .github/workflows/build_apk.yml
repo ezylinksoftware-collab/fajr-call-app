@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -52,8 +54,15 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Read app version
+        id: ver
+        run: |
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          echo "name=${V%%+*}" >> "$GITHUB_OUTPUT"
+          echo "build=${V##*+}" >> "$GITHUB_OUTPUT"
+
       - name: Build Release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=APP_VERSION=${{ steps.ver.outputs.name }} --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
 
       - name: Verify APK is signed with the release key
         run: |
@@ -68,8 +77,28 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/fajr-release.jks"
 
+      - name: Name the APK with its version
+        run: cp build/app/outputs/flutter-apk/app-release.apk "EzyFajrcall-v${{ steps.ver.outputs.name }}.apk"
+
       - name: Upload FajrCall APK
         uses: actions/upload-artifact@v4
         with:
-          name: FajrCall-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: EzyFajrcall-v${{ steps.ver.outputs.name }}
+          path: EzyFajrcall-v${{ steps.ver.outputs.name }}.apk
+
+      # The app checks the latest release on start and offers the update.
+      - name: Publish release for in-app update
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.build }}"
+          APK="EzyFajrcall-v${{ steps.ver.outputs.name }}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --latest \
+              --target "${{ github.event.pull_request.head.sha || github.sha }}" \
+              --title "Ezy Fajrcall v${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.build }})" \
+              --notes "Install over the old app. The app also offers this update by itself."
+          fi
