@@ -1,13 +1,16 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../buddy_watch.dart';
 import '../config.dart';
 import '../health.dart';
+import '../kinds.dart';
 import '../scheduler.dart';
 import '../store.dart';
 import '../updater.dart';
+import 'guide_screen.dart';
 import 'incoming_call_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -38,7 +41,10 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     store = widget.store;
     WidgetsBinding.instance.addObserver(this);
     _checkHealth();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      // New installers: short "how it works" guide once, after setup.
+      if (store.setupDone && !store.guideSeen) await _openGuide();
       if (mounted) Updater.check(context, t);
     });
   }
@@ -123,12 +129,91 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => playingPreview = null);
       return;
     }
-    final path = await previewAssetFor(key);
     await _previewPlayer.setAudioContext(alarmAudioContext);
     await _previewPlayer.setVolume(1.0);
     await _previewPlayer.setReleaseMode(ReleaseMode.loop);
-    await _previewPlayer.play(AssetSource(path.replaceFirst('assets/', '')));
+    if (key == 'custom') {
+      if (store.customRingPath.isEmpty) return _pickCustom();
+      await _previewPlayer.play(DeviceFileSource(store.customRingPath));
+    } else {
+      final path = await previewAssetFor(key);
+      await _previewPlayer.play(AssetSource(path.replaceFirst('assets/', '')));
+    }
     setState(() => playingPreview = key);
+  }
+
+  static const _system = MethodChannel('fajrcall/system');
+
+  /// Pick an MP3 / audio file from the phone; it is copied into the app.
+  Future<void> _pickCustom() async {
+    await stopPreview();
+    String? path;
+    try {
+      path = await _system.invokeMethod<String>('pickAudio');
+    } catch (_) {}
+    if (path == null || path.isEmpty) {
+      _snack(t ? 'ஃபைல் தேர்வு செய்யப்படவில்லை' : 'No file chosen');
+      return;
+    }
+    await store.setCustomRingPath(path);
+    await _setRingtone('custom');
+    _snack(t ? '✅ உங்கள் ரிங்டோன் சேர்க்கப்பட்டது' : '✅ Your ringtone was added');
+  }
+
+  Future<void> _openGuide() async {
+    await stopPreview();
+    if (!mounted) return;
+    await Navigator.push(context,
+        MaterialPageRoute<void>(builder: (_) => GuideScreen(isTamil: t)));
+    store.guideSeen = true;
+  }
+
+  Future<void> _toggleKind(WakeKind k, bool on) => _withBusy(() async {
+        await store.setKindOn(k, on);
+        if (store.masterOn) await FajrScheduler.refresh();
+        setState(() {});
+        if (on) {
+          _snack(t
+              ? '✅ ${kindName(k, t)} அலாரம் ஆன்: தினமும் ${formatTime(nextRingFor(k, store))}'
+              : '✅ ${kindName(k, t)} alarm ON: daily at ${formatTime(nextRingFor(k, store))}');
+        }
+      });
+
+  Future<void> _pickKindTime(WakeKind k) async {
+    final m = store.kindMinutes(k);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
+      helpText: t ? '${kindName(k, t)} நேரம்' : '${kindName(k, t)} time',
+    );
+    if (picked == null) return;
+    await store.setKindMinutes(k, picked.hour * 60 + picked.minute);
+    if (!store.kindOn(k)) {
+      await _toggleKind(k, true);
+    } else {
+      if (store.masterOn) await FajrScheduler.refresh();
+      setState(() {});
+    }
+  }
+
+  Widget _kindRow(WakeKind k, String hint) {
+    final on = store.kindOn(k);
+    final m = store.kindMinutes(k);
+    final time = formatTime(DateTime(2000, 1, 1, m ~/ 60, m % 60));
+    return Row(children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(kindName(k, t), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          Text(hint, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ]),
+      ),
+      OutlinedButton.icon(
+        onPressed: busy ? null : () => _pickKindTime(k),
+        icon: const Icon(Icons.access_time, size: 16, color: kGold),
+        label: Text(time, style: TextStyle(color: on ? Colors.white : Colors.white54)),
+      ),
+      Switch(value: on, activeThumbColor: kGold, onChanged: busy ? null : (v) => _toggleKind(k, v)),
+    ]);
   }
 
   Future<void> stopPreview() async {
@@ -170,6 +255,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
         ]),
         actions: [
+          IconButton(
+            tooltip: t ? 'எப்படி வேலை செய்கிறது?' : 'How it works',
+            icon: const Icon(Icons.help_outline, color: kGold),
+            onPressed: _openGuide,
+          ),
           IconButton(
             tooltip: t ? 'அமைப்புகள்' : 'Settings',
             icon: const Icon(Icons.settings, color: kGold),
@@ -326,7 +416,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               },
               icon: const Icon(Icons.call),
               label: Text(
-                t ? 'முழு டெஸ்ட் (கால் + ரீ-கால் + நண்பர் அலர்ட்)' : 'Full Test (Call + Retries + Buddy Alert)',
+                t ? 'முழு டெஸ்ட் (கால் + ரீ-கால் + தோழர் அலர்ட்)' : 'Full Test (Call + Retries + Companion Alert)',
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
@@ -339,7 +429,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(height: 12),
 
             sectionCard(
-              title: t ? 'முன்கூட்டியே எழுப்பு (தஹஜ்ஜுத் / ஸஹர்)' : 'Pre-Fajr / Sehri Offset',
+              title: t ? 'ஃபஜர் கால் – முன்கூட்டியே எழுப்ப' : 'Fajr call – ring earlier',
               child: Wrap(
                 spacing: 8,
                 children: [0, 15, 30].map((mins) {
@@ -359,18 +449,56 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(height: 12),
 
             sectionCard(
+              title: t ? 'சஹர் & தஹஜ்ஜுத் அலாரம் (விருப்பம்)' : 'Sahar & Tahajjud alarms (optional)',
+              child: Column(children: [
+                _kindRow(WakeKind.sahar, t ? 'ரமலான் சஹர் உணவுக்கு' : 'For the Ramadan pre-dawn meal'),
+                const SizedBox(height: 8),
+                _kindRow(WakeKind.tahajjud, t ? 'இரவுத் தொழுகைக்கு' : 'For the night prayer'),
+                const SizedBox(height: 6),
+                Text(
+                  t
+                      ? 'ஃபஜர் மாதிரியே: ${store.attempts} கால்கள், எழவில்லை என்றால் தோழர்களுக்கு அலர்ட்.'
+                      : 'Same as Fajr: ${store.attempts} calls, then your companions are alerted.',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
+
+            sectionCard(
               title: t ? 'ரிங்டோன் தேர்வு (▶ அழுத்தி டெஸ்ட் செய்க)' : 'Ringtone (Tap ▶ to Preview)',
               child: Column(children: [
                 _ringRow('adhan_makkah', t ? 'மக்கா ஃபஜர் பாங்கு (Default)' : 'Makkah Fajr Adhan (Default)'),
-                _ringRow('adhan_madinah', t ? 'மதீனா ஃபஜர் பாங்கு' : 'Madinah Fajr Adhan'),
                 _ringRow('heavy', t ? 'ஹெவி அலாரம் ரிங் (100% MAX)' : 'Heavy Alarm Ring (100% MAX)'),
+                _ringRow(
+                    'custom',
+                    store.customRingPath.isEmpty
+                        ? (t ? 'என் ரிங்டோன் (ஃபோனிலிருந்து MP3)' : 'My ringtone (MP3 from phone)')
+                        : (t ? 'என் ரிங்டோன் ✅' : 'My ringtone ✅')),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _pickCustom,
+                    icon: const Icon(Icons.library_music, color: kGold, size: 18),
+                    label: Text(
+                      store.customRingPath.isEmpty
+                          ? (t ? 'MP3 / ஆடியோ தேர்வு செய்' : 'Choose an MP3 / audio file')
+                          : (t ? 'வேறு ஆடியோ தேர்வு செய்' : 'Choose another audio file'),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ),
+                Text(
+                  t ? 'குறிப்பு: சுமார் 1 நிமிட ஆடியோ சிறந்தது.' : 'Tip: an audio of about 1 minute works best.',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
               ]),
             ),
             const SizedBox(height: 12),
             Text(
               t
-                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. நண்பர் அலர்ட், அழைப்பு எண்ணிக்கை, மொழி: ⚙️ அமைப்புகளில்.'
-                  : 'Each call rings $kRingSeconds s. Buddy alerts, number of calls, language: ⚙️ Settings.',
+                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. தோழர் அலர்ட், அழைப்பு எண்ணிக்கை, மொழி: ⚙️ அமைப்புகளில்.'
+                  : 'Each call rings $kRingSeconds s. Companion alerts, number of calls, language: ⚙️ Settings.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),
@@ -393,7 +521,9 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           groupValue: store.ringtone,
           activeColor: kGold,
           // ignore: deprecated_member_use
-          onChanged: (v) => _setRingtone(v!),
+          onChanged: (v) => v == 'custom' && store.customRingPath.isEmpty
+              ? _pickCustom()
+              : _setRingtone(v!),
         ),
       ),
       IconButton(

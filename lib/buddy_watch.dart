@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'buddy_api.dart';
 import 'config.dart';
+import 'kinds.dart';
 import 'scheduler.dart';
 import 'store.dart';
 
@@ -52,6 +53,12 @@ int buddyAlarmIdFor(String code, int day) {
 
 bool isBuddyAlarmId(int id) => id >= 100000000;
 
+/// "🚨 X has not woken up for Fajr / Sahar / Tahajjud!"
+String notWokeTitle(String n, int day, bool t) {
+  final k = kindOfDay(day);
+  return t ? '🚨 $n ${forKind(k, true)} எழவில்லை!' : '🚨 $n has not woken up ${forKind(k, false)}!';
+}
+
 /// Loud looping alarm on the alarm stream: rings in silent mode, on the lock
 /// screen, with the app closed. Keeps ringing until "Call now" or "Stop".
 AlarmSettings buildBuddyAlarm(BuddyAlert a, DateTime at, bool isTamil) {
@@ -71,7 +78,7 @@ AlarmSettings buildBuddyAlarm(BuddyAlert a, DateTime at, bool isTamil) {
     payload: a.toPayload(),
     volumeSettings: const VolumeSettings.fixed(volume: 1.0, volumeEnforced: true),
     notificationSettings: NotificationSettings(
-      title: isTamil ? '🚨 $n ஃபஜருக்கு எழவில்லை!' : '🚨 $n has not woken up for Fajr!',
+      title: notWokeTitle(n, a.day, isTamil),
       body: isTamil
           ? 'இப்போதே $n-க்கு கால் செய்து எழுப்புங்கள். தொட்டு திறக்கவும்.'
           : 'Call $n now and wake them up. Tap to open.',
@@ -106,8 +113,8 @@ Future<void> initNotifications() async {
           AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(const AndroidNotificationChannel(
         _channelId,
-        'Buddy updates',
-        description: 'A friend is calling to wake you, etc.',
+        'Companion updates',
+        description: 'Companion updates (e.g. someone woke up).',
         importance: Importance.high,
       ));
   await notifications
@@ -115,8 +122,8 @@ Future<void> initNotifications() async {
           AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(const AndroidNotificationChannel(
         kBuddyAlarmChannel,
-        'Buddy emergency alarm',
-        description: 'Rings loudly when a friend has not woken up for Fajr.',
+        'Companion emergency alarm',
+        description: 'Rings loudly when a companion has not woken up.',
         importance: Importance.max,
         playSound: true,
         sound: _alarmTone,
@@ -131,13 +138,13 @@ Future<void> showBuddyAlarmNotification(BuddyAlert a, bool isTamil) {
   final n = a.displayName;
   return notifications.show(
     id: buddyAlarmIdFor(a.code, a.day) % 100000000,
-    title: isTamil ? '🚨 $n ஃபஜருக்கு எழவில்லை!' : '🚨 $n has not woken up for Fajr!',
+    title: notWokeTitle(n, a.day, isTamil),
     body: isTamil ? 'இப்போதே $n-க்கு கால் செய்து எழுப்புங்கள்.' : 'Call $n now and wake them up.',
     payload: a.toPayload(),
     notificationDetails: NotificationDetails(
       android: AndroidNotificationDetails(
         kBuddyAlarmChannel,
-        'Buddy emergency alarm',
+        'Companion emergency alarm',
         importance: Importance.max,
         priority: Priority.max,
         category: AndroidNotificationCategory.alarm,
@@ -169,7 +176,7 @@ Future<void> showInfo(int id, String title, String body) =>
       title: title,
       body: body,
       notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(_channelId, 'Buddy updates',
+        android: AndroidNotificationDetails(_channelId, 'Companion updates',
             importance: Importance.high, priority: Priority.high),
       ),
     );
@@ -186,7 +193,7 @@ class BuddyWatch {
           alarmSettings: buildBuddyAlarm(
               a, DateTime.now().add(const Duration(seconds: 2)), s.isTamil));
     } catch (e) {
-      debugPrint('buddy alarm failed, using notification: $e');
+      debugPrint('companion alarm failed, using notification: $e');
       // Opening the app (tap) then rings the full alarm screen.
       await s.removeShownAlert(a.key);
       await showBuddyAlarmNotification(a, s.isTamil);
@@ -208,7 +215,19 @@ class BuddyWatch {
     final day = int.tryParse(data['day']?.toString() ?? '') ?? 0;
     if (code.isEmpty || day == 0) return;
     if (data['kind'] == 'stop') {
+      final wasAlerted = s.shownAlerts.contains('$code:$day');
       await stopFor(s, code, day);
+      // Good news for a companion who got the emergency alert.
+      if (data['reason'] == 'awake' && wasAlerted) {
+        final name = (data['name']?.toString() ?? '').isEmpty ? code : data['name'].toString();
+        await showInfo(
+          buddyAlarmIdFor(code, day) % 100000000 + 1,
+          s.isTamil
+              ? 'மாஷா அல்லாஹ்! $name தொழுகைக்கு எழுந்துவிட்டார் ✅'
+              : 'Masha Allah! $name is up for prayer ✅',
+          s.isTamil ? 'இனி கால் செய்ய வேண்டாம். ஜஸாகல்லாஹு கைரா!' : 'No need to call now. JazakAllahu khayran!',
+        ).catchError((_) {});
+      }
       return;
     }
     if (data['kind'] == 'alert') {
@@ -238,7 +257,12 @@ class BuddyWatch {
       final pending = <String>{};
       for (final x in sessions) {
         final a = BuddyAlert(x.code, x.day, x.name, x.phone);
-        if (x.awake) {
+        if (x.awake || x.ackedAt != null) {
+          // Woke up, or another companion is already calling.
+          if (!x.awake && x.ackedBy != null && shown.contains(a.key)) {
+            // My alarm may be ringing right now: silence it.
+            await clearBuddyNotifications(x.code, x.day);
+          }
           await Alarm.stop(buddyAlarmIdFor(x.code, x.day));
           armed.remove(a.key);
           continue;
@@ -279,7 +303,7 @@ class BuddyWatch {
       final cap = now.add(const Duration(hours: 1));
       if (next == null || next.isAfter(cap)) next = cap;
     } catch (e) {
-      debugPrint('buddy check failed: $e');
+      debugPrint('companion check failed: $e');
       // Offline / server issue: try again soon. Armed alarms stay armed.
       next = DateTime.now().add(const Duration(minutes: 3));
     }

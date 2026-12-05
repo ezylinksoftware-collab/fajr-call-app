@@ -1,6 +1,10 @@
 import 'dart:math';
 
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'kinds.dart';
 
 /// All persisted settings. Always created through [AppStore.load], which
 /// reloads from disk so the main app and background jobs see the same data.
@@ -41,7 +45,12 @@ class AppStore {
   int get streak => _p.getInt('streakCount') ?? 0;
   set streak(int v) => _p.setInt('streakCount', v);
 
-  String get ringtone => _p.getString('selectedRingtone') ?? 'adhan_makkah';
+  /// 'adhan_makkah' (default), 'heavy' or 'custom'. Madinah was removed.
+  String get ringtone {
+    final v = _p.getString('selectedRingtone') ?? 'adhan_makkah';
+    return const ['adhan_makkah', 'heavy', 'custom'].contains(v) ? v : 'adhan_makkah';
+  }
+
   set ringtone(String v) => _p.setString('selectedRingtone', v);
 
   double get lat => _p.getDouble('lat') ?? 10.7672;
@@ -79,7 +88,11 @@ class AppStore {
   Set<int> get awakeDays =>
       (_p.getStringList('awakeDays') ?? []).map(int.parse).toSet();
   Future<void> addAwakeDay(int day) async {
-    final keep = awakeDays.where((d) => d >= day - 100).toSet()..add(day);
+    // Keep recent days of every alarm type (Fajr / Sahar / Tahajjud).
+    final keep = awakeDays
+        .where((d) => idSlotOfDay(d) != idSlotOfDay(day) || d >= day - 100)
+        .toSet()
+      ..add(day);
     await _p.setStringList('awakeDays', keep.map((e) => '$e').toList());
   }
 
@@ -137,4 +150,48 @@ class AppStore {
   /// Last push token sent to the server.
   String get sentToken => _p.getString('sentToken') ?? '';
   Future<void> setSentToken(String v) => _p.setString('sentToken', v);
+
+  // ---- Optional Sahar / Tahajjud alarms ----
+  bool kindOn(WakeKind k) => k == WakeKind.fajr
+      ? true
+      : (_p.getBool('${k.name}On') ?? false);
+  Future<void> setKindOn(WakeKind k, bool v) => _p.setBool('${k.name}On', v);
+
+  /// Time of day in minutes after midnight (Sahar default 4:00, Tahajjud 3:30).
+  int kindMinutes(WakeKind k) =>
+      _p.getInt('${k.name}Minutes') ?? (k == WakeKind.sahar ? 240 : 210);
+  Future<void> setKindMinutes(WakeKind k, int v) =>
+      _p.setInt('${k.name}Minutes', v);
+
+  /// Mornings in progress whose companions may still be alerted
+  /// (day -> alert time). Kept so a schedule upload never deletes them.
+  Map<int, DateTime> get activeAlerts {
+    try {
+      final m = jsonDecode(_p.getString('activeAlerts') ?? '{}') as Map<String, dynamic>;
+      return m.map((k, v) => MapEntry(int.parse(k), DateTime.parse(v as String)));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> setActiveAlert(int day, DateTime? at) async {
+    final m = activeAlerts;
+    if (at == null) {
+      m.remove(day);
+    } else {
+      m[day] = at;
+    }
+    final cutoff = DateTime.now().subtract(const Duration(hours: 3));
+    m.removeWhere((_, v) => v.isBefore(cutoff));
+    await _p.setString('activeAlerts',
+        jsonEncode(m.map((k, v) => MapEntry('$k', v.toUtc().toIso8601String()))));
+  }
+
+  /// Absolute path of the user's own ringtone (picked from the phone).
+  String get customRingPath => _p.getString('customRingPath') ?? '';
+  Future<void> setCustomRingPath(String v) => _p.setString('customRingPath', v);
+
+  /// "How it works" guide already shown once.
+  bool get guideSeen => _p.getBool('guideSeen') ?? false;
+  set guideSeen(bool v) => _p.setBool('guideSeen', v);
 }

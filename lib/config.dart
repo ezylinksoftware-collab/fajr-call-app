@@ -54,3 +54,7 @@ const String kEzyLinkPhoneLabel = '+91 98402 77270';
 /// so the user knows which APK is installed).
 const String kAppVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
 const String kAppBuild = String.fromEnvironment('APP_BUILD', defaultValue: '0');
+
+/// Always the newest APK (the in-app updater uses the same releases).
+const String kDownloadUrl =
+    'https://github.com/ezylinksoftware-collab/fajr-call-app/releases/latest';

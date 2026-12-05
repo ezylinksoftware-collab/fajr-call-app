@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../config.dart';
+import '../kinds.dart';
 import '../scheduler.dart';
 
 /// Plays on the alarm stream, so it is heard in silent / DND mode too.
@@ -121,8 +122,14 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     await _playVoice();
   }
 
+  WakeKind get _kind =>
+      widget.info == null ? WakeKind.fajr : kindOfDay(widget.info!.day);
+
   Future<void> _playVoice() async {
-    final voice = widget.isTamil
+    // Recorded voice says "Fajr", so Sahar / Tahajjud use text-to-speech.
+    final voice = _kind != WakeKind.fajr
+        ? 'assets/audio/__none__.mp3'
+        : widget.isTamil
         ? 'assets/audio/voice_ta_male.mp3'
         : 'assets/audio/voice_en_male.mp3';
     if (await assetExists(voice)) {
@@ -139,17 +146,26 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       _subs.add(_voicePlayer.onPlayerComplete.listen((_) => _complete()));
       await _voicePlayer.play(AssetSource(voice.replaceFirst('assets/', '')));
     } else {
-      await _tts.setLanguage(widget.isTamil ? 'ta-IN' : 'en-US');
-      await _tts.setSpeechRate(0.46);
-      await _tts.setVolume(1.0);
-      _tts.setCompletionHandler(_complete);
+      try {
+        await _tts.setLanguage(widget.isTamil ? 'ta-IN' : 'en-US');
+        await _tts.setSpeechRate(0.46);
+        await _tts.setVolume(1.0);
+        _tts.setCompletionHandler(_complete);
+      } catch (_) {}
       const estimate = 25.0;
       var t = 0.0;
+      // Also finishes by time, in case the phone has no voice for the language.
       _ttsTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
         t += 0.2;
-        if (mounted) setState(() => progress = (t / estimate).clamp(0.0, 0.98));
+        if (mounted) setState(() => progress = (t / estimate).clamp(0.0, 1.0));
+        if (t >= estimate) _complete();
       });
-      await _tts.speak(widget.isTamil ? tamilScript : englishScript);
+      final text = _kind == WakeKind.fajr
+          ? (widget.isTamil ? tamilScript : englishScript)
+          : spokenMessage(_kind, widget.isTamil);
+      try {
+        await _tts.speak(text);
+      } catch (_) {}
     }
   }
 
@@ -210,8 +226,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                           ? (t ? 'டெஸ்ட் கால்' : 'Test call')
                           : info.isFinal
                           ? (t
-                              ? '🚨 நண்பர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
-                              : '🚨 Your buddies have been alerted')
+                              ? '🚨 தோழர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
+                              : '🚨 Your companions have been alerted')
                           : (t
                               ? 'அழைப்பு ${info.attempt} / ${info.total}'
                               : 'Call ${info.attempt} / ${info.total}'),
@@ -225,7 +241,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      t ? 'ஃபஜர் கால்' : 'Fajr Call',
+                      callTitle(_kind, t),
                       style: const TextStyle(
                           fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
@@ -235,7 +251,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                           ? (t
                               ? 'முழுமையாகக் கேளுங்கள். பாதியில் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் அழைக்கும்.'
                               : 'Listen completely. If you stop early, it calls again in 2 minutes.')
-                          : (t ? 'தூக்கத்தை விட தொழுகை மேலானது' : 'Prayer is better than sleep'),
+                          : callTagline(_kind, t),
                       style: const TextStyle(color: Colors.white70, fontSize: 16),
                       textAlign: TextAlign.center,
                     ),

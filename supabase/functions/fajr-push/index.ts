@@ -8,7 +8,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 type Item = {
-  kind: "alert" | "stop";
+  kind: "alert" | "stop" | "ack";
   buddy_code: string;
   token: string;
   owner_code: string;
@@ -17,6 +17,12 @@ type Item = {
   day: number;
   rank: number;
 };
+
+// Day numbers: Fajr yyyymmdd, test 3xxxxxxx, Sahar 4xxxxxxx, Tahajjud 5xxxxxxx.
+const forKind = (day: number) =>
+  day >= 50000000 ? ["தஹஜ்ஜுத்துக்கு", "for Tahajjud"]
+  : day >= 40000000 ? ["சஹருக்கு", "for Sahar"]
+  : ["ஃபஜருக்கு", "for Fajr"];
 
 const b64url = (data: ArrayBuffer | string) => {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -77,8 +83,10 @@ Deno.serve(async () => {
         message: {
           token: it.token,
           // Data only: the app itself rings a loud alarm (works when closed).
+          // "ack" = another companion is calling: same as stop for the app.
           data: {
-            kind: it.kind,
+            kind: it.kind === "alert" ? "alert" : "stop",
+            reason: it.kind === "ack" ? "ack" : it.kind === "stop" ? "awake" : "",
             code: it.owner_code,
             name: it.owner_name ?? "",
             phone: it.owner_phone ?? "",
@@ -94,7 +102,7 @@ Deno.serve(async () => {
                 notification: {
                   channel_id: "buddy_alarm",
                   tag: `buddy-${it.owner_code}-${it.day}`,
-                  title: `🚨 ${it.owner_name || it.owner_code} ஃபஜருக்கு எழவில்லை! / has not woken up!`,
+                  title: `🚨 ${it.owner_name || it.owner_code} ${forKind(it.day)[0]} எழவில்லை! / has not woken up ${forKind(it.day)[1]}!`,
                   body: "இப்போதே கால் செய்து எழுப்புங்கள். Call now and wake them up.",
                   notification_priority: "PRIORITY_MAX",
                   visibility: "PUBLIC",

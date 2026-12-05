@@ -43,12 +43,10 @@ class WatchSession {
 
   /// When I (buddy number [rank]) should be alerted. Same rule as the
   /// server's fajr._due().
+  /// Once a companion pressed "Call now", nobody else is alerted (v1.5).
   DateTime get dueAt {
-    final mine = alertAt.add(kEscalationStep * rank);
-    final a = ackedAt;
-    if (a == null) return mine;
-    final hold = a.add(kAckHold);
-    return hold.isAfter(mine) ? hold : mine;
+    if (ackedAt != null) return DateTime.utc(9999);
+    return alertAt.add(kEscalationStep * rank);
   }
 }
 

@@ -46,8 +46,8 @@ class Updater {
           backgroundColor: kCard,
           title: Text(t ? '🆕 புதிய அப்டேட் ($name)' : '🆕 New update ($name)'),
           content: Text(t
-              ? 'புதிய வெர்ஷன் ரெடி. "அப்டேட்" அழுத்தினால் டவுன்லோட் ஆகும். பிறகு அதைத் திறந்து Install அழுத்துங்கள். உங்கள் செட்டிங்ஸ், நண்பர்கள் அப்படியே இருக்கும்.\n\nஇப்போது: v$kAppVersion'
-              : 'A new version is ready. Tap "Update" to download it, then open it and tap Install. Your settings and buddies stay.\n\nYou have: v$kAppVersion'),
+              ? 'புதிய வெர்ஷன் ரெடி. "அப்டேட்" அழுத்தினால் டவுன்லோட் ஆகும். பிறகு அதைத் திறந்து Install அழுத்துங்கள். உங்கள் செட்டிங்ஸ், தோழர்கள் அப்படியே இருக்கும்.\n\nஇப்போது: v$kAppVersion'
+              : 'A new version is ready. Tap "Update" to download it, then open it and tap Install. Your settings and companions stay.\n\nYou have: v$kAppVersion'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false),
                 child: Text(t ? 'பிறகு' : 'Later')),

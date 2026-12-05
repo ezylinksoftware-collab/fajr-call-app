@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../buddy_api.dart';
 import '../buddy_watch.dart';
+import '../kinds.dart';
 import '../store.dart';
 
 /// Full-screen "your friend has not woken up" alarm on the buddy's phone.
@@ -43,6 +44,13 @@ class _BuddyAlertScreenState extends State<BuddyAlertScreen> {
         await _close(t ? '✅ ${a.displayName} எழுந்துவிட்டார்' : '✅ ${a.displayName} is awake');
         return;
       }
+      if (x.ackedAt != null) {
+        // Another companion already pressed "Call now".
+        await _close(t
+            ? '📞 ${x.ackedBy ?? ''} ஏற்கனவே கால் செய்கிறார்'
+            : '📞 ${x.ackedBy ?? 'Another companion'} is already calling');
+        return;
+      }
       if (x.dueAt.isAfter(serverNow.add(const Duration(seconds: 30)))) {
         // Too early (their calls were moved): re-arm for the right time.
         await Alarm.stop(widget.alarmId);
@@ -52,11 +60,6 @@ class _BuddyAlertScreenState extends State<BuddyAlertScreen> {
         return;
       }
       await s.addShownAlert(a.key);
-      if (x.ackedBy != null && mounted) {
-        setState(() => note = t
-            ? '📞 ${x.ackedBy} ஏற்கனவே கால் செய்கிறார்'
-            : '📞 ${x.ackedBy} is already calling');
-      }
     } catch (_) {
       // Offline: keep ringing; better a false alarm than a missed Fajr.
     }
@@ -101,7 +104,9 @@ class _BuddyAlertScreenState extends State<BuddyAlertScreen> {
                   const Icon(Icons.warning_amber_rounded, size: 90, color: Colors.amberAccent),
                   const SizedBox(height: 16),
                   Text(
-                    t ? '$n ஃபஜருக்கு எழவில்லை!' : '$n has not woken up for Fajr!',
+                    t
+                        ? '$n ${forKind(kindOfDay(a.day), true)} எழவில்லை!'
+                        : '$n has not woken up ${forKind(kindOfDay(a.day), false)}!',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white),
                   ),

@@ -75,7 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'buddy_not_found':
         return t ? 'இந்த கோட் கிடைக்கவில்லை. சரியாக உள்ளதா பாருங்கள்.' : 'Code not found. Please check it.';
       case 'too_many_buddies':
-        return t ? 'அதிகபட்சம் 3 நண்பர்கள் மட்டும்.' : 'Maximum 3 buddies.';
+        return t ? 'அதிகபட்சம் 3 தோழர்கள் மட்டும்.' : 'Maximum 3 companions.';
       case 'self_buddy':
         return t ? 'உங்கள் சொந்த கோட்டை சேர்க்க முடியாது.' : 'You cannot add your own code.';
       default:
@@ -130,9 +130,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _shareCode() async {
     final code = s.myCode;
     if (code.isEmpty) return;
+    final name = s.myName.isEmpty ? '' : ' (${s.myName})';
     final text = Uri.encodeComponent(t
-        ? 'அஸ்ஸலாமு அலைக்கும்! Ezy Fajrcall ஆப்பில் என் நண்பர் கோட்: $code\nநான் ஃபஜருக்கு எழவில்லை என்றால் உங்களுக்கு அலர்ட் வரும் வகையில் இந்த கோட்டை Settings > நண்பர் சேர்க்க-வில் போடுங்கள்.'
-        : 'Assalamu Alaikum! My Ezy Fajrcall buddy code is: $code\nAdd it in Settings > Add buddy so you get alerted if I miss Fajr.');
+        ? 'அஸ்ஸலாமு அலைக்கும்! 🌙\n\nநான்$name ஃபஜருக்கு எழ "Ezy Fajrcall" ஆப் பயன்படுத்துகிறேன். நான் எழவில்லை என்றால் என்னை எழுப்ப நீங்கள் என் தோழராக இருக்க முடியுமா?\n\n1️⃣ ஆப் டவுன்லோட்: $kDownloadUrl\n2️⃣ ஆப் → ⚙️ Settings → "தோழரை சேர்க்க" → இந்த கோட் போடுங்கள்: *$code*\n\nஜஸாக்கல்லாஹு ஹைரன் 🤲'
+        : 'Assalamu Alaikum! 🌙\n\nI$name use the "Ezy Fajrcall" app to wake up for Fajr. Will you be my companion and wake me if I miss it?\n\n1️⃣ Download: $kDownloadUrl\n2️⃣ App → ⚙️ Settings → "Add a companion" → enter my code: *$code*\n\nJazakAllahu khairan 🤲');
     await launchUrl(Uri.parse('https://wa.me/?text=$text'),
         mode: LaunchMode.externalApplication);
   }
@@ -165,18 +166,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 60),
             children: [
               sectionCard(
-                title: t ? 'நண்பர் எழுப்பும் வசதி (Wake-Up Buddy)' : 'Wake-Up Buddy',
+                title: t ? 'தோழர்கள் (Companions) – எழுப்பும் வசதி' : 'Companions (தோழர்கள்) – wake-up help',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       t
-                          ? 'நீங்கள் எல்லா அழைப்புகளையும் எடுக்கவில்லை என்றால், நீங்கள் தேர்ந்தெடுத்த நண்பர்களின் ஃபோனில் (அவர்களிடமும் இந்த ஆப் இருக்க வேண்டும்) உடனே அலர்ட் வரும். அவர்கள் உங்களுக்கு கால் செய்து எழுப்புவார்கள். இலவசம் – இன்டர்நெட் மட்டும் போதும்.'
-                          : 'If you miss all calls, the buddies you choose (they need this app too) get an alert on their phone right away, so they can call and wake you. Free – only internet needed.',
+                          ? 'நீங்கள் எல்லா அழைப்புகளையும் எடுக்கவில்லை என்றால், நீங்கள் தேர்ந்தெடுத்த தோழர்களின் ஃபோனில் (அவர்களிடமும் இந்த ஆப் இருக்க வேண்டும்) உடனே அலர்ட் வரும். அவர்கள் உங்களுக்கு கால் செய்து எழுப்புவார்கள். இலவசம் – இன்டர்நெட் மட்டும் போதும்.'
+                          : 'If you miss all calls, the companions you choose (they need this app too) get an alert on their phone right away, so they can call and wake you. Free – only internet needed.',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                     const SizedBox(height: 12),
-                    Text(t ? 'உங்கள் நண்பர் கோட்' : 'Your buddy code',
+                    Text(t ? 'உங்கள் தோழர் கோட்' : 'Your companion code',
                         style: const TextStyle(color: Colors.white70)),
                     const SizedBox(height: 4),
                     Row(
@@ -204,16 +205,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ],
                     ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: s.myCode.isEmpty ? null : _shareCode,
+                        icon: const Icon(Icons.chat),
+                        label: Text(t ? 'WhatsApp-ல் தோழரை அழைக்க' : 'Invite a companion on WhatsApp'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _name,
-                      decoration: inputDeco(t ? 'உங்கள் பெயர் (நண்பருக்கு தெரியும்)' : 'Your name (shown to buddies)'),
+                      decoration: inputDeco(t ? 'உங்கள் பெயர் (தோழருக்கு தெரியும்)' : 'Your name (shown to companions)'),
                     ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
-                      decoration: inputDeco(t ? 'உங்கள் ஃபோன் நம்பர் (நண்பர் கால் செய்ய)' : 'Your phone number (so buddies can call you)'),
+                      decoration: inputDeco(t ? 'உங்கள் ஃபோன் நம்பர் (தோழர் கால் செய்ய)' : 'Your phone number (so companions can call you)'),
                     ),
                     const SizedBox(height: 8),
                     Align(
@@ -226,7 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const Divider(height: 28, color: Colors.white24),
-                    Text(t ? 'நண்பரை சேர்க்க (அவர்களின் கோட்)' : 'Add a buddy (their code)',
+                    Text(t ? 'தோழரை சேர்க்க (அவர்களின் கோட்)' : 'Add a companion (their code)',
                         style: const TextStyle(color: Colors.white70)),
                     const SizedBox(height: 6),
                     Row(
@@ -257,20 +271,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ])
                     else ...[
                       Text(
-                        t ? 'என்னை எழுப்பும் நண்பர்கள் (${myBuddies.length}/5)' : 'My buddies (${myBuddies.length}/5)',
+                        t ? 'என்னை எழுப்பும் தோழர்கள் (${myBuddies.length}/3)' : 'My companions (${myBuddies.length}/3)',
                         style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold),
                       ),
                       if (myBuddies.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Text(t ? 'இன்னும் யாரும் இல்லை. 2-3 நண்பர்களை சேர்க்கவும்.' : 'None yet. Add 2-3 friends.',
+                          child: Text(t ? 'இன்னும் யாரும் இல்லை. 2-3 தோழர்களை சேர்க்கவும்.' : 'None yet. Add 2-3 companions.',
                               style: const TextStyle(color: Colors.white54)),
                         ),
                       if (myBuddies.isNotEmpty)
                         Text(
                           t
-                              ? 'வரிசைப்படி அலர்ட்: 1வது நண்பர் முதலில். 2 நிமிடத்தில் அவர் "கால் செய்" அழுத்தவில்லை என்றால் 2வது, பிறகு 3வது (அதிகபட்சம் 3).'
-                              : 'Alerted in order: buddy 1 first. If they don\'t press "Call now" within 2 minutes: buddy 2, then buddy 3 (max 3).',
+                              ? 'வரிசைப்படி அலர்ட்: 1வது தோழர் முதலில். 2 நிமிடத்தில் அவர் "கால் செய்" அழுத்தவில்லை என்றால் 2வது, பிறகு 3வது (அதிகபட்சம் 3).'
+                              : 'Alerted in order: companion 1 first. If they don\'t press "Call now" within 2 minutes: companion 2, then companion 3 (max 3).',
                           style: const TextStyle(color: Colors.white54, fontSize: 11),
                         ),
                       ...myBuddies.indexed.map((e) => ListTile(
@@ -290,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           )),
                       const SizedBox(height: 8),
                       Text(
-                        t ? 'நான் எழுப்ப வேண்டியவர்கள்' : 'I am buddy for',
+                        t ? 'நான் எழுப்ப வேண்டியவர்கள்' : 'I am companion for',
                         style: const TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold),
                       ),
                       if (watching.isEmpty)
@@ -331,8 +345,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 6),
                     Text(
                       t
-                          ? 'ஒவ்வொரு அழைப்பும் 1 நிமிடம் ரிங் ஆகும். எடுக்கவில்லை / பாதியில் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் அழைக்கும். கடைசி அழைப்பும் தவறினால் நண்பர்களுக்கு அலர்ட்.'
-                          : 'Each call rings for 1 minute. Missed or stopped early: it calls again after 2 minutes. If the last call is missed too, your buddies are alerted.',
+                          ? 'ஒவ்வொரு அழைப்பும் 1 நிமிடம் ரிங் ஆகும். எடுக்கவில்லை / பாதியில் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் அழைக்கும். கடைசி அழைப்பும் தவறினால் தோழர்களுக்கு அலர்ட்.'
+                          : 'Each call rings for 1 minute. Missed or stopped early: it calls again after 2 minutes. If the last call is missed too, your companions are alerted.',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ],

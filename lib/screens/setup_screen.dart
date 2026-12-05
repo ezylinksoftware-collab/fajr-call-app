@@ -149,7 +149,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
             ]),
             const SizedBox(height: 12),
             sectionCard(
-              title: t ? '1. உங்கள் விவரம் (நண்பர்கள் கால் செய்ய)' : '1. About you (so buddies can call you)',
+              title: t ? '1. உங்கள் விவரம் (தோழர்கள் கால் செய்ய)' : '1. About you (so companions can call you)',
               child: Column(children: [
                 TextField(controller: _name, decoration: inputDeco(t ? 'உங்கள் பெயர்' : 'Your name')),
                 const SizedBox(height: 8),

@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 import 'buddy_watch.dart';
 import 'config.dart';
 import 'push.dart';
+import 'kinds.dart';
 import 'scheduler.dart';
 import 'screens/buddy_alert_screen.dart';
+import 'screens/dua_dialog.dart';
 import 'screens/home_screen.dart';
 import 'screens/incoming_call_screen.dart';
 import 'screens/setup_screen.dart';
@@ -124,18 +126,23 @@ class _FajrCallAppState extends State<FajrCallApp> {
     if (ctx == null || !ctx.mounted) return;
     final t = fresh.isTamil;
     String? msg;
-    if (outcome == CallOutcome.awake && isTestDay(info.day)) {
-      msg = t ? 'டெஸ்ட் முடிந்தது ✅ நண்பர்களுக்கு அலர்ட் போகாது.' : 'Test finished ✅ Buddies will not be alerted.';
-    } else if (outcome == CallOutcome.awake) {
-      msg = t ? 'மாஷா அல்லாஹ்! தொடர் சாதனை: ${fresh.streak} நாட்கள்' : 'Masha Allah! Fajr streak: ${fresh.streak} days';
+    if (outcome == CallOutcome.awake) {
+      final kind = kindOfDay(info.day);
+      final headline = isTestDay(info.day)
+          ? (t ? 'டெஸ்ட் முடிந்தது ✅ தோழர்களுக்கு அலர்ட் போகாது.' : 'Test finished ✅ Companions will not be alerted.')
+          : kind == WakeKind.fajr
+              ? (t ? 'மாஷா அல்லாஹ்! ஃபஜர் தொடர் சாதனை: ${fresh.streak} நாட்கள்' : 'Masha Allah! Fajr streak: ${fresh.streak} days')
+              : (t ? 'மாஷா அல்லாஹ்! ${forKind(kind, true)} எழுந்துவிட்டீர்கள் ✅' : 'Masha Allah! You are up ${forKind(kind, false)} ✅');
+      await showWakeDua(ctx, t, headline);
+      return;
     } else if (outcome == CallOutcome.notFinished && info.isFinal) {
       msg = info.finalRound < kFinalRounds
-          ? (t ? 'நண்பர்கள் அலர்ட் செய்யப்பட்டனர். $kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Buddies alerted. Ringing again in $kRetryGapMinutes minutes')
+          ? (t ? 'தோழர்கள் அலர்ட் செய்யப்பட்டனர். $kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Companions alerted. Ringing again in $kRetryGapMinutes minutes')
           : null;
     } else if (outcome == CallOutcome.notFinished) {
       msg = info.attempt < info.total
           ? (t ? '$kRetryGapMinutes நிமிடத்தில் மீண்டும் அழைக்கும்' : 'Calling again in $kRetryGapMinutes minutes')
-          : (t ? 'நண்பர்களுக்கு அலர்ட் அனுப்பப்படுகிறது' : 'Alerting your buddies');
+          : (t ? 'தோழர்களுக்கு அலர்ட் அனுப்பப்படுகிறது' : 'Alerting your companions');
     }
     if (msg != null) {
       ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(msg), backgroundColor: kCard));
@@ -165,8 +172,8 @@ class _FajrCallAppState extends State<FajrCallApp> {
         backgroundColor: kCard,
         title: Text(t ? 'முழு டெஸ்ட் ஆரம்பம்' : 'Full test started'),
         content: Text(t
-            ? '10 வினாடியில் கால் வரும். நிஜ ஃபஜர் மாதிரியே:\n\n• கட் செய்தால் அல்லது முழுசா கேட்காமல் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் வரும்.\n• எடுக்காமல் விட்டால் 1 நிமிடம் அடித்து, 2 நிமிடம் கழித்து மீண்டும் வரும்.\n• $n கால்களும் மிஸ் ஆனால்: 1வது நண்பர் ஃபோனில் லவுட் அலாரம் அடிக்கும் (ஆப் மூடியிருந்தாலும்). 2 நிமிடத்தில் அவர் கால் செய்யவில்லை என்றால் 2வது நண்பர், பிறகு 3வது நண்பர்.\n• உங்கள் ஃபோன் அதன் பிறகு சைலண்ட் ஆகிவிடும்.\n\nநண்பர் ஃபோனில் இன்டர்நெட் ஆன் இருக்க வேண்டும். ஃபோனை லாக் செய்தும் டெஸ்ட் செய்யலாம். இன்றைய நிஜ ஃபஜர் கால் மாறாது.'
-            : 'The call rings in 10 seconds and then works exactly like a real Fajr morning:\n\n• Cut it, or stop before the message ends, and it calls again in 2 minutes.\n• Ignore it and it rings for 1 minute, then again 2 minutes later.\n• After all $n calls are missed, buddy 1 gets a loud alarm (even with their app closed). If buddy 1 does not call within 2 minutes, buddy 2, then buddy 3.\n• Your own phone then goes silent.\n\nBuddy phones need internet on. You can lock your phone to test that too. Today\'s real Fajr call is not changed.'),
+            ? '10 வினாடியில் கால் வரும். நிஜ ஃபஜர் மாதிரியே:\n\n• கட் செய்தால் அல்லது முழுசா கேட்காமல் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் வரும்.\n• எடுக்காமல் விட்டால் 1 நிமிடம் அடித்து, 2 நிமிடம் கழித்து மீண்டும் வரும்.\n• $n கால்களும் மிஸ் ஆனால்: 1வது தோழர் ஃபோனில் லவுட் அலாரம் அடிக்கும் (ஆப் மூடியிருந்தாலும்). 2 நிமிடத்தில் அவர் "இப்போதே கால் செய்" அழுத்தவில்லை என்றால் 2வது தோழர், பிறகு 3வது தோழர். ஒருவர் அழுத்தினால் மற்றவர்களுக்கு அலர்ட் போகாது.\n• உங்கள் ஃபோன் அதன் பிறகு சைலண்ட் ஆகிவிடும்.\n\nதோழர் ஃபோனில் இன்டர்நெட் ஆன் இருக்க வேண்டும். ஃபோனை லாக் செய்தும் டெஸ்ட் செய்யலாம். இன்றைய நிஜ ஃபஜர் கால் மாறாது.'
+            : 'The call rings in 10 seconds and then works exactly like a real Fajr morning:\n\n• Cut it, or stop before the message ends, and it calls again in 2 minutes.\n• Ignore it and it rings for 1 minute, then again 2 minutes later.\n• After all $n calls are missed, companion 1 gets a loud alarm (even with their app closed). If companion 1 does not press "Call now" within 2 minutes, companion 2, then companion 3. Once one presses it, the others are not alerted.\n• Your own phone then goes silent.\n\nCompanion phones need internet on. You can lock your phone to test that too. Today\'s real Fajr call is not changed.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: Text(t ? 'சரி' : 'OK')),
         ],

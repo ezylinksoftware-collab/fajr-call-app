@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:adhan/adhan.dart';
 import 'package:alarm/alarm.dart';
@@ -8,17 +9,20 @@ import 'package:flutter/services.dart';
 
 import 'buddy_api.dart';
 import 'config.dart';
+import 'kinds.dart';
 import 'store.dart';
 
 int dayKey(DateTime d) => d.year * 10000 + d.month * 100 + d.day;
 
 /// Test cycles use fake "days" from 30000000 up, so they never touch a real
 /// Fajr day, the streak, or real alarm ids (their last two digits are 50).
-bool isTestDay(int day) => day >= 30000000;
+bool isTestDay(int day) => day >= 30000000 && day < 40000000;
 
-/// Alarm id for one attempt of one day: yymmdd * 10 + attempt (1..5 calls,
-/// then up to 3 final rounds, so never more than 8).
-int alarmIdFor(int day, int attempt) => (day % 1000000) * 10 + attempt;
+/// Alarm id for one attempt of one day: slot * 10000000 + yymmdd * 10 +
+/// attempt, where slot is 0 Fajr, 1 test, 2 Sahar, 3 Tahajjud (1..5 calls,
+/// so never more than 8). Always below the companion ids (100000000+).
+int alarmIdFor(int day, int attempt) =>
+    idSlotOfDay(day) * 10000000 + (day % 1000000) * 10 + attempt;
 
 /// What a ringing alarm is about. Stored as JSON in the alarm payload.
 class AttemptInfo {
@@ -58,6 +62,23 @@ DateTime firstRingOn(DateTime date, AppStore s) => fajrOn(date, s.lat, s.lng)
     .subtract(Duration(minutes: s.preFajrMinutes))
     .add(Duration(minutes: s.adjustMinutes));
 
+/// First ring of an alarm type on that date (Sahar / Tahajjud: the user's time).
+DateTime firstRingFor(WakeKind k, DateTime date, AppStore s) {
+  if (k == WakeKind.fajr) return firstRingOn(date, s);
+  final m = s.kindMinutes(k);
+  return DateTime(date.year, date.month, date.day, m ~/ 60, m % 60);
+}
+
+/// Next first ring of an alarm type from now.
+DateTime nextRingFor(WakeKind k, AppStore s) {
+  final now = DateTime.now();
+  for (var i = 0; i < 3; i++) {
+    final t = firstRingFor(k, DateTime(now.year, now.month, now.day + i), s);
+    if (t.isAfter(now)) return t;
+  }
+  return firstRingFor(k, DateTime(now.year, now.month, now.day + 1), s);
+}
+
 /// The next first-ring time from now (for the home screen).
 DateTime nextFirstRing(AppStore s) {
   final now = DateTime.now();
@@ -83,10 +104,14 @@ Future<bool> assetExists(String path) async {
 
 /// Short (60 s) ring file for the chosen ringtone, so every attempt stops by
 /// itself and the next attempt rings 2 minutes later even if the app is closed.
-Future<String> ringAssetFor(String key) async {
+/// 'custom' returns the absolute path of the user's own file (if it is
+/// still there).
+Future<String> ringAssetFor(String key, {String customPath = ''}) async {
+  if (key == 'custom' && customPath.isNotEmpty && File(customPath).existsSync()) {
+    return customPath;
+  }
   const candidates = {
     'adhan_makkah': ['assets/audio/ring_adhan_makkah.mp3', 'assets/audio/adhan_makkah.wav'],
-    'adhan_madinah': ['assets/audio/ring_adhan_madinah.mp3', 'assets/audio/ring_adhan_makkah.mp3'],
     'heavy': ['assets/audio/ring_heavy.mp3', 'assets/audio/heavy_alarm.wav'],
   };
   for (final c in candidates[key] ?? candidates['adhan_makkah']!) {
@@ -99,7 +124,6 @@ Future<String> ringAssetFor(String key) async {
 Future<String> previewAssetFor(String key) async {
   const candidates = {
     'adhan_makkah': ['assets/audio/adhan_makkah.mp3', 'assets/audio/adhan_makkah.wav'],
-    'adhan_madinah': ['assets/audio/adhan_madinah.mp3', 'assets/audio/adhan_makkah.mp3'],
     'heavy': ['assets/audio/ring_heavy.mp3', 'assets/audio/heavy_alarm.wav'],
   };
   for (final c in candidates[key] ?? candidates['adhan_makkah']!) {
@@ -116,6 +140,8 @@ AlarmSettings buildAttemptAlarm({
 }) {
   final retry = info.attempt > 1;
   final fin = info.isFinal;
+  final kind = kindOfDay(info.day);
+  final title = callTitle(kind, isTamil);
   return AlarmSettings(
     id: alarmIdFor(info.day, info.attempt),
     dateTime: at,
@@ -137,22 +163,22 @@ AlarmSettings buildAttemptAlarm({
     notificationSettings: NotificationSettings(
       title: fin
           ? (isTamil
-              ? '🚨 நண்பர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
-              : '🚨 Your buddies were alerted! Wake up')
+              ? '🚨 தோழர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
+              : '🚨 Your companions were alerted! Wake up')
           : isTamil
           ? (retry
-              ? 'ஃபஜர் கால் – மீண்டும் அழைப்பு (${info.attempt}/${info.total})'
-              : 'ஃபஜர் கால் (Fajr Call)')
+              ? '$title – மீண்டும் அழைப்பு (${info.attempt}/${info.total})'
+              : '$title (${callTitle(kind, false)})')
           : (retry
-              ? 'Fajr Call – retry ${info.attempt}/${info.total}'
-              : 'Fajr Call'),
+              ? '$title – retry ${info.attempt}/${info.total}'
+              : title),
       body: fin
           ? (isTamil
               ? 'எழுந்துவிட்டால் தொட்டு முழு செய்தியையும் கேளுங்கள்.'
               : 'Awake? Tap and listen to the full message.')
           : isTamil
-          ? 'தூக்கத்தை விட தொழுகை மேலானது! தொட்டு கால் எடுங்கள்.'
-          : 'Prayer is better than sleep! Tap to answer.',
+          ? '${callTagline(kind, true)}! தொட்டு கால் எடுங்கள்.'
+          : '${callTagline(kind, false)}! Tap to answer.',
       androidStopAlarmOnDismiss: false,
     ),
   );
@@ -210,46 +236,74 @@ class FajrScheduler {
       return;
     }
 
-    final audio = await ringAssetFor(s.ringtone);
+    final audio = await ringAssetFor(s.ringtone, customPath: s.customRingPath);
     final awake = s.awakeDays;
     final days = <int>[];
     final alerts = <DateTime>[];
+    // Mornings already in progress (first call in the past) whose companions
+    // may still be alerted: kept on the server.
+    final running = <int, DateTime>{};
 
-    for (var i = 0; i <= kDaysAhead; i++) {
-      final date = DateTime(today.year, today.month, today.day + i);
-      final first = firstRingOn(date, s);
-      if (!first.isAfter(now)) continue; // already started or past
-      final day = dayKey(date);
-      // Clear whatever this day had (attempt count may have changed).
-      for (final a in existing) {
-        if (a.id ~/ 10 == day % 1000000) await Alarm.stop(a.id);
+    // Alarm types switched off: stop all their calls.
+    for (final k in WakeKind.values) {
+      if (s.kindOn(k)) continue;
+      final slot = idSlotOfDay(dayFor(k, today));
+      for (final a in existing.where((a) => a.id < 100000000 && a.id ~/ 10000000 == slot)) {
+        await Alarm.stop(a.id);
       }
-      if (awake.contains(day)) continue;
-      final total = s.attempts;
-      for (var k = 1; k <= total; k++) {
-        await Alarm.set(
-          alarmSettings: buildAttemptAlarm(
-            info: AttemptInfo(day, k, total),
-            at: first.add(kAttemptSpacing * (k - 1)),
-            audio: audio,
-            isTamil: s.isTamil,
-          ),
-        );
-      }
-      final alertAt = alertTimeFor(first.add(kAttemptSpacing * (total - 1)));
-      await _armFinals(day, total, alertAt, s.isTamil);
-      days.add(day);
-      alerts.add(alertAt);
     }
-    final fromDay = days.isEmpty ? dayKey(today) + 1 : days.first;
-    // Keep a running test cycle on the server (the upload replaces all rows
-    // from fromDay on, and test days are numerically larger).
+
+    final total = s.attempts;
+    for (final kind in WakeKind.values.where(s.kindOn)) {
+      for (var i = -1; i <= kDaysAhead; i++) {
+        final date = DateTime(today.year, today.month, today.day + i);
+        final first = firstRingFor(kind, date, s);
+        final day = dayFor(kind, date);
+        final alertAt = alertTimeFor(first.add(kAttemptSpacing * (total - 1)));
+        if (!first.isAfter(now)) {
+          // Already started or past: never touch its alarms.
+          if (!awake.contains(day) &&
+              alertAt.isAfter(now.subtract(const Duration(minutes: 30)))) {
+            running[day] = alertAt;
+          }
+          continue;
+        }
+        // Clear whatever this day had (attempt count may have changed).
+        final base = alarmIdFor(day, 0);
+        for (final a in existing) {
+          if (a.id ~/ 10 == base ~/ 10) await Alarm.stop(a.id);
+        }
+        if (awake.contains(day)) continue;
+        for (var k = 1; k <= total; k++) {
+          await Alarm.set(
+            alarmSettings: buildAttemptAlarm(
+              info: AttemptInfo(day, k, total),
+              at: first.add(kAttemptSpacing * (k - 1)),
+              audio: audio,
+              isTamil: s.isTamil,
+            ),
+          );
+        }
+        await _armFinals(day, total, alertAt, s.isTamil);
+        days.add(day);
+        alerts.add(alertAt);
+      }
+    }
+    // The upload replaces every row from fromDay on (Sahar / Tahajjud / test
+    // days are numerically larger), so mornings in progress go with it.
+    final fajrDays = days.where((d) => kindOfDay(d) == WakeKind.fajr && !isTestDay(d));
+    final fromDay = fajrDays.isEmpty ? dayKey(today) + 1 : fajrDays.first;
     final ta = s.testAlertAt;
-    if (s.testDay != 0 && ta != null &&
-        ta.isAfter(now.subtract(const Duration(minutes: 30)))) {
-      days.add(s.testDay);
-      alerts.add(ta);
-    }
+    if (s.testDay != 0 && ta != null) running[s.testDay] = ta;
+    // Later alert times (after a cut / retry) win over the planned ones.
+    running.addAll(s.activeAlerts);
+    running.forEach((day, at) {
+      if (day < fromDay || days.contains(day) || awake.contains(day)) return;
+      if (!at.isAfter(now.subtract(const Duration(minutes: 30)))) return;
+      if (!isTestDay(day) && !s.kindOn(kindOfDay(day))) return;
+      days.add(day);
+      alerts.add(at);
+    });
     await _uploadSchedule(s, fromDay, days, alerts);
   }
 
@@ -283,7 +337,7 @@ class FajrScheduler {
         final now = DateTime.now();
         final n = (now.millisecondsSinceEpoch ~/ 10000 % 9000) * 100 + 50;
         final day = 30000000 + n;
-        final audio = await ringAssetFor(s.ringtone);
+        final audio = await ringAssetFor(s.ringtone, customPath: s.customRingPath);
         final first = now.add(const Duration(seconds: 10));
         final total = s.attempts;
         for (var k = 1; k <= total; k++) {
@@ -299,6 +353,7 @@ class FajrScheduler {
         final alertAt = alertTimeFor(first.add(kAttemptSpacing * (total - 1)));
         await _armFinals(day, total, alertAt, s.isTamil);
         await s.setTest(day, alertAt);
+        await s.setActiveAlert(day, alertAt);
         unawaited(_updateDay(s, day, alertAt));
         return true;
       });
@@ -314,7 +369,7 @@ class FajrScheduler {
       AttemptInfo info, Duration delay, bool lastAlertImmediately) async {
     final s = await AppStore.load();
     if (!s.masterOn) return;
-    final audio = await ringAssetFor(s.ringtone);
+    final audio = await ringAssetFor(s.ringtone, customPath: s.customRingPath);
     final now = DateTime.now();
     if (info.isFinal) {
       // Buddies already alerted; keep ringing this phone a few more rounds.
@@ -330,6 +385,7 @@ class FajrScheduler {
       await _armFinals(info.day, info.total,
           at.add(const Duration(seconds: 30)), s.isTamil);
       if (isTestDay(info.day)) await s.setTest(info.day, at);
+      await s.setActiveAlert(info.day, at);
       unawaited(_updateDay(s, info.day, at));
       return;
     }
@@ -347,6 +403,7 @@ class FajrScheduler {
     }
     await _armFinals(info.day, info.total, alertTimeFor(last), s.isTamil);
     if (isTestDay(info.day)) await s.setTest(info.day, alertTimeFor(last));
+    await s.setActiveAlert(info.day, alertTimeFor(last));
     unawaited(_updateDay(s, info.day, alertTimeFor(last)));
   }
 
@@ -368,11 +425,13 @@ class FajrScheduler {
     for (var k = 1; k <= _maxAttemptSlot; k++) {
       await Alarm.stop(alarmIdFor(info.day, k));
     }
+    await s.setActiveAlert(info.day, null);
     if (isTestDay(info.day)) {
       await s.setTest(info.day, null);
     } else if (!s.awakeDays.contains(info.day)) {
       await s.addAwakeDay(info.day);
-      s.streak = s.streak + 1;
+      // The streak counts Fajr only.
+      if (kindOfDay(info.day) == WakeKind.fajr) s.streak = s.streak + 1;
     }
     // Remember first, so an offline phone retries later; then try now.
     await s.setPendingAwake({...s.pendingAwake, info.day}.toList());
