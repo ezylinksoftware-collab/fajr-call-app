@@ -1,0 +1,99 @@
+name: One-time apply (v1.4 silent after 3 calls, 2-min buddy steps)
+
+on:
+  push:
+    branches: [ ezylinksoftware-collab-patch-1 ]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        id: chk
+        run: |
+          if [ -f .github/workflows/apply_v14.yml ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Apply update
+        if: steps.chk.outputs.go == '1'
+        run: |
+          base64 -d > /tmp/v14.patch.xz <<'B64'
+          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
+          B64
+          echo "26f6dea11a7aa5106b8c363dbde43fd80401f9502cd2efef77074096320eeba2  /tmp/v14.patch.xz" | sha256sum -c -
+          xz -d /tmp/v14.patch.xz
+          git apply --index /tmp/v14.patch
+      - name: Commit
+        if: steps.chk.outputs.go == '1'
+        run: |
+          git rm -q .github/workflows/apply_v14.yml
+          git add -A
+          git status --short
+          git config user.name "Ezylink"
+          git config user.email "ezylinksoftware@gmail.com"
+          git commit -q -F - <<'MSG'
+          v1.4: phone goes silent after 3 missed calls, buddies 2 min apart, max 3 buddies
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          Claude-Session: https://claude.ai/code/session_01NQDmVZiiLugELtU2jZMD3P
+          MSG
+          git push
+      - name: Start APK build
+        if: steps.chk.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build_apk.yml --ref ezylinksoftware-collab-patch-1
