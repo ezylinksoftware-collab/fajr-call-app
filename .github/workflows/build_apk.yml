@@ -3,11 +3,15 @@ name: Build Fajr Call APK
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -24,29 +28,101 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Generate Android scaffolding
-        run: flutter create . --org com.fajrcall --project-name fajr_call --platforms android
+      # The android/ folder is committed to the repo now.
+      # Do NOT run `flutter create .` here: it would overwrite signing,
+      # the manifest (showWhenLocked / turnScreenOn) and the app icon.
 
-      - name: Apply custom AndroidManifest
-        run: cp android_config/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
-
-      - name: Ensure minSdk 24 for Alarm & Geolocator
+      - name: Restore release keystore from GitHub Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.FAJR_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FAJR_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FAJR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FAJR_KEY_PASSWORD }}
         run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle.kts
-          elif [ -f android/app/build.gradle ]; then
-            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/g' android/app/build.gradle
-            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/g' android/app/build.gradle
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release keystore secrets are missing. Add FAJR_KEYSTORE_BASE64, FAJR_KEYSTORE_PASSWORD, FAJR_KEY_ALIAS and FAJR_KEY_PASSWORD in Settings > Secrets and variables > Actions. Build stopped so we never ship a debug-signed APK again."
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/fajr-release.jks"
+          {
+            echo "FAJR_KEYSTORE_PATH=$RUNNER_TEMP/fajr-release.jks"
+            echo "FAJR_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "FAJR_KEY_ALIAS=$KEY_ALIAS"
+            echo "FAJR_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Read app version
+        id: ver
+        run: |
+          V=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          echo "name=${V%%+*}" >> "$GITHUB_OUTPUT"
+          echo "build=${V##*+}" >> "$GITHUB_OUTPUT"
+
       - name: Build Release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=APP_VERSION=${{ steps.ver.outputs.name }} --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
+
+      - name: Verify APK is signed with the release key
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee signer.txt
+          if grep -qi "CN=Android Debug" signer.txt; then
+            echo "::error::APK is signed with a DEBUG key. Check the keystore secrets."
+            exit 1
+          fi
+
+      # Google Play needs an Android App Bundle (.aab), signed with the same
+      # upload key. PLAY_STORE=true switches off the GitHub in-app updater
+      # (Play does not allow self-updates) and shares the Play link instead.
+      - name: Build Play Store bundle (AAB)
+        run: flutter build appbundle --release --dart-define=PLAY_STORE=true --dart-define=APP_VERSION=${{ steps.ver.outputs.name }} --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
+
+      - name: Verify AAB is signed with the release key
+        run: |
+          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | tee aabsigner.txt
+          if grep -qi "CN=Android Debug" aabsigner.txt || ! grep -q "SHA256" aabsigner.txt; then
+            echo "::error::AAB is not signed with the release key."
+            exit 1
+          fi
+          cp build/app/outputs/bundle/release/app-release.aab "EzyFajrcall-v${{ steps.ver.outputs.name }}-play.aab"
+
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: EzyFajrcall-v${{ steps.ver.outputs.name }}-play-aab
+          path: EzyFajrcall-v${{ steps.ver.outputs.name }}-play.aab
+
+      - name: Remove keystore from runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fajr-release.jks"
+
+      - name: Name the APK with its version
+        run: cp build/app/outputs/flutter-apk/app-release.apk "EzyFajrcall-v${{ steps.ver.outputs.name }}.apk"
 
       - name: Upload FajrCall APK
         uses: actions/upload-artifact@v4
         with:
-          name: FajrCall-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: EzyFajrcall-v${{ steps.ver.outputs.name }}
+          path: EzyFajrcall-v${{ steps.ver.outputs.name }}.apk
+
+      # The app checks the latest release on start and offers the update.
+      - name: Publish release for in-app update
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.build }}"
+          APK="EzyFajrcall-v${{ steps.ver.outputs.name }}.apk"
+          # Same file under a fixed name, so the download page link
+          # .../releases/latest/download/EzyFajrcall.apk never changes.
+          cp "$APK" EzyFajrcall.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" EzyFajrcall.apk --clobber
+          else
+            gh release create "$TAG" "$APK" EzyFajrcall.apk --latest \
+              --target "${{ github.event.pull_request.head.sha || github.sha }}" \
+              --title "Ezy Fajrcall v${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.build }})" \
+              --notes "Download page: https://ezylinksoftware-collab.github.io/fajr-call-app/ . Install over the old app (do not uninstall). The app also offers this update by itself."
+          fi

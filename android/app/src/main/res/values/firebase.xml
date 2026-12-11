@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firebase (push for buddy alerts). Same values as google-services.json of
+     Firebase project ezy-fajrcall-7b671 (EzyLink account). These are app
+     identifiers, not secrets: they ship inside every APK. -->
+<resources>
+    <string name="google_app_id" translatable="false">1:319518611571:android:f1b330e655406e13d5f206</string>
+    <string name="gcm_defaultSenderId" translatable="false">319518611571</string>
+    <string name="google_api_key" translatable="false">AIzaSyB24paDZyvqAZzBXpPk5mPtanWTxbSpX-Q</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyB24paDZyvqAZzBXpPk5mPtanWTxbSpX-Q</string>
+    <string name="project_id" translatable="false">ezy-fajrcall-7b671</string>
+    <string name="google_storage_bucket" translatable="false">ezy-fajrcall-7b671.firebasestorage.app</string>
+</resources>

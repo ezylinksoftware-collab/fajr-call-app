@@ -1,0 +1,47 @@
+name: One-time apply v1.7 (from v17.patch)
+
+on:
+  push:
+    branches: [ ezylinksoftware-collab-patch-1 ]
+    paths: [ 'v17.patch', '.github/workflows/apply_v17.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        id: chk
+        run: |
+          if [ -f v17.patch ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Apply v17.patch
+        if: steps.chk.outputs.go == '1'
+        run: |
+          echo "4dcd3d3d24f805f22609126ba0bd642e018f976e275a3096709bfaab4eebd10f  v17.patch" | sha256sum -c -
+          git apply --index v17.patch
+          cp android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png docs/icon.png
+          git rm -q v17.patch
+          git add -A
+          git status --short
+      - name: Commit
+        if: steps.chk.outputs.go == '1'
+        run: |
+          git config user.name "Ezylink"
+          git config user.email "ezylinksoftware@gmail.com"
+          git commit -q -F - <<'MSG'
+          v1.7: small test link, Fajr time +/- adjust, permissions & safety page, download page, streak fix (includes v1.6)
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          Claude-Session: https://claude.ai/code/session_01NQDmVdyqYo2c23qR4ruoDQ
+          MSG
+          git push
+      - name: Start APK + AAB build
+        if: steps.chk.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build_apk.yml --ref ezylinksoftware-collab-patch-1

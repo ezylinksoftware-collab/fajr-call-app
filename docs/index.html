@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ezy Fajrcall – Free Fajr wake-up call app | ஃபஜர் கால் ஆப் டவுன்லோட்</title>
+<meta name="description" content="Ezy Fajrcall: free Android app that wakes you for Fajr with a full-screen call, even on silent. இலவச ஃபஜர் வேக்-அப் கால் ஆப்.">
+<meta property="og:title" content="Ezy Fajrcall – ஃபஜருக்கு எழுப்பும் இலவச ஆப்">
+<meta property="og:description" content="Fajr time-ல் ஒரு கால் போல் அடிக்கும் – சைலண்டிலும். Free, no ads. Download for Android.">
+<meta property="og:image" content="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{--bg:#061A14;--card:#0D2B22;--gold:#D4AF37;--green:#10B981;--txt:#E8F0EC;--mute:#9DB5AA}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans Tamil",sans-serif;background:var(--bg);color:var(--txt);line-height:1.6}
+.wrap{max-width:760px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--gold)}
+.brand img{width:36px;height:36px;border-radius:9px}
+.lang button{background:none;border:1px solid var(--gold);color:var(--gold);padding:6px 12px;border-radius:20px;font-size:14px;cursor:pointer}
+.lang button.on{background:var(--gold);color:var(--bg)}
+.hero{text-align:center;padding:28px 8px 8px}
+.hero img{width:104px;height:104px;border-radius:24px;box-shadow:0 6px 24px #0008}
+h1{font-size:28px;margin:14px 0 4px}
+h2{color:var(--gold);font-size:21px;margin:34px 0 10px}
+.tag{color:var(--mute);margin:0 0 18px}
+.dl{display:inline-block;background:var(--gold);color:var(--bg);font-weight:800;font-size:19px;padding:15px 30px;border-radius:14px;text-decoration:none}
+.dl:active{transform:scale(.98)}
+.small{color:var(--mute);font-size:13px}
+.pills{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0}
+.pills span{background:var(--card);border:1px solid #1d4a3b;padding:4px 12px;border-radius:20px;font-size:13px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:10px 0}
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+ol.steps>li{counter-increment:s;position:relative;padding:0 0 16px 46px}
+ol.steps>li:before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--gold);color:var(--bg);font-weight:800;display:flex;align-items:center;justify-content:center}
+.k{background:#173d31;border-radius:6px;padding:1px 7px;font-weight:600;white-space:nowrap}
+.warn{border-left:4px solid var(--gold);background:#132f26;padding:10px 12px;border-radius:8px;margin:8px 0}
+details{background:var(--card);border-radius:14px;margin:8px 0;padding:12px 14px}
+summary{font-weight:700;cursor:pointer}
+details p,details li{color:#cfe0d8}
+ul{padding-left:20px}
+.ok{color:var(--green);font-weight:700}
+footer{text-align:center;color:var(--mute);font-size:13px;padding:30px 0 20px}
+footer a{color:var(--gold)}
+[data-l]{display:none}
+body.ta [data-l=ta],body.en [data-l=en]{display:revert}
+</style>
+</head>
+<body class="ta">
+<div class="wrap">
+
+<header>
+  <div class="brand"><img src="icon.png" alt=""> Ezy Fajrcall</div>
+  <div class="lang"><button id="b-ta" class="on" onclick="setL('ta')">தமிழ்</button> <button id="b-en" onclick="setL('en')">English</button></div>
+</header>
+
+<section class="hero">
+  <img src="icon.png" alt="Ezy Fajrcall">
+  <h1 data-l="ta">ஃபஜருக்கு எழுப்பும் "கால்"</h1>
+  <h1 data-l="en">A wake-up "call" for Fajr</h1>
+  <p class="tag" data-l="ta">உங்கள் ஊரின் ஃபஜர் நேரத்தில், ஃபோனுக்கு ஒரு கால் போல் அடிக்கும் – லாக், ஸ்க்ரீன் ஆஃப், சைலண்ட் மோடிலும். எழவில்லை என்றால் உங்கள் தோழர்கள் எழுப்புவார்கள்.</p>
+  <p class="tag" data-l="en">At Fajr time for your town, your phone rings like an incoming call – even locked, screen off or on silent. If you don't wake up, your companions are alerted to wake you.</p>
+  <a class="dl" id="dl" href="https://github.com/ezylinksoftware-collab/fajr-call-app/releases/latest/download/EzyFajrcall.apk">
+    <span data-l="ta">⬇ ஆப் டவுன்லோட் (Android)</span><span data-l="en">⬇ Download app (Android)</span>
+  </a>
+  <p class="small"><span id="ver"></span><span data-l="ta">Android 7 அல்லது அதற்கு மேல் • இலவசம் • விளம்பரம் இல்லை</span><span data-l="en">Android 7 or newer • Free • No ads</span></p>
+  <div class="pills">
+    <span data-l="ta">🔔 சைலண்டிலும் அடிக்கும்</span><span data-l="en">🔔 Rings on silent</span>
+    <span data-l="ta">📍 GPS ஃபஜர் நேரம்</span><span data-l="en">📍 GPS Fajr time</span>
+    <span data-l="ta">👥 தோழர் அலர்ட்</span><span data-l="en">👥 Companion alert</span>
+    <span data-l="ta">🌙 சஹர் & தஹஜ்ஜுத்</span><span data-l="en">🌙 Sahar & Tahajjud</span>
+  </div>
+  <p class="small" data-l="ta">ஆப் இப்போது Play Store-ல் இல்லை. கீழே உள்ள படிகளைப் பின்பற்றி இன்ஸ்டால் செய்யுங்கள் (2 நிமிடம்).</p>
+  <p class="small" data-l="en">The app is not on the Play Store yet. Follow the steps below to install it (2 minutes).</p>
+</section>
+
+<!-- ============ INSTALL ============ -->
+<h2 data-l="ta">📲 இன்ஸ்டால் செய்வது எப்படி?</h2>
+<h2 data-l="en">📲 How to install</h2>
+<div class="card">
+<ol class="steps">
+  <li>
+    <div data-l="ta"><b>டவுன்லோட்:</b> மேலே உள்ள <span class="k">⬇ ஆப் டவுன்லோட்</span> பட்டனை அழுத்துங்கள். Chrome <i>"This type of file can harm your device"</i> என்று கேட்டால் <span class="k">Download anyway</span> அழுத்துங்கள்.</div>
+    <div data-l="en"><b>Download:</b> Tap <span class="k">⬇ Download app</span> above. If Chrome says <i>"This type of file can harm your device"</i>, tap <span class="k">Download anyway</span>.</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>திறக்கவும்:</b> டவுன்லோட் முடிந்ததும் <span class="k">Open</span> அழுத்துங்கள் (அல்லது Files → Downloads → <b>EzyFajrcall.apk</b>).</div>
+    <div data-l="en"><b>Open:</b> When the download finishes tap <span class="k">Open</span> (or Files → Downloads → <b>EzyFajrcall.apk</b>).</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>"Unknown apps" அனுமதி (ஒரு முறை மட்டும்):</b> <i>"For your security, your phone is not allowed to install unknown apps from this source"</i> என்று வந்தால் → <span class="k">Settings</span> → <span class="k">Allow from this source</span> ON → பின் (Back) வாருங்கள்.</div>
+    <div data-l="en"><b>Allow "unknown apps" (once):</b> If you see <i>"For your security, your phone is not allowed to install unknown apps from this source"</i> → <span class="k">Settings</span> → turn on <span class="k">Allow from this source</span> → go Back.</div>
+    <div class="warn small" data-l="ta">Xiaomi / Redmi: "Allow from this source" + சில ஃபோன்களில் 10 வினாடி காத்திருந்து <span class="k">Continue / Install</span>. Samsung: Settings → Apps → Chrome (அல்லது My Files) → <span class="k">Install unknown apps</span> → Allow.</div>
+    <div class="warn small" data-l="en">Xiaomi / Redmi: "Allow from this source", and on some phones wait 10 seconds then <span class="k">Continue / Install</span>. Samsung: Settings → Apps → Chrome (or My Files) → <span class="k">Install unknown apps</span> → Allow.</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>Install:</b> <span class="k">Install</span> அழுத்துங்கள். <b>Play Protect</b> <i>"Unsafe app blocked"</i> / <i>"App scan recommended"</i> என்று காட்டினால் → <span class="k">More details</span> → <span class="k">Install anyway</span>. (Play Store-க்கு வெளியே உள்ள எல்லா ஆப்புக்கும் இது வரும். ஆப் பாதுகாப்பானது – கீழே பாருங்கள்.)</div>
+    <div data-l="en"><b>Install:</b> Tap <span class="k">Install</span>. If <b>Play Protect</b> shows <i>"Unsafe app blocked"</i> / <i>"App scan recommended"</i> → <span class="k">More details</span> → <span class="k">Install anyway</span>. (Every app from outside the Play Store gets this. The app is safe – see below.)</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>ஆப்பை திறந்து "ஒரு முறை அமைப்பு":</b> பெயர், ஃபோன் நம்பர் போட்டு <span class="k">எல்லாவற்றையும் அனுமதி</span> அழுத்துங்கள். ஒவ்வொரு அனுமதியும் கேட்கும்போது <span class="k">Allow</span> (கீழே விவரம்).</div>
+    <div data-l="en"><b>Open the app – "One-time setup":</b> enter your name and phone, tap <span class="k">Allow all</span>, and tap <span class="k">Allow</span> for each permission (details below).</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>முடிந்தது ✅</b> <span class="k">📍 GPS</span> அழுத்தி உங்கள் ஊரின் ஃபஜர் நேரம் எடுங்கள். முகப்பு பக்கத்தில் "✅ ஃபோன் தயார்" என்று பச்சையாக வர வேண்டும்.</div>
+    <div data-l="en"><b>Done ✅</b> Tap <span class="k">📍 GPS</span> to get Fajr time for your town. The home screen should show a green "✅ Phone ready".</div>
+  </li>
+</ol>
+</div>
+
+<!-- ============ PERMISSIONS ============ -->
+<h2 data-l="ta">🔐 ஆப் கேட்கும் அனுமதிகள் – ஏன்?</h2>
+<h2 data-l="en">🔐 Permissions the app asks for – and why</h2>
+<p class="small" data-l="ta">எல்லாமே அலாரம் சரியான நேரத்தில், லாக் ஆன ஃபோனிலும் அடிக்க மட்டுமே. Contacts, SMS, புகைப்படம், கேமரா, மைக் எதுவும் கேட்காது.</p>
+<p class="small" data-l="en">All of them are only so the alarm rings on time, even on a locked phone. It never asks for contacts, SMS, photos, camera or microphone.</p>
+
+<details><summary><span data-l="ta">🔔 நோட்டிஃபிகேஷன் – கால் திரை வர</span><span data-l="en">🔔 Notifications – to show the call</span></summary>
+  <p data-l="ta">ஃபஜர் கால் திரையும் தோழர் அலர்ட்டும் இதன் மூலம் வரும். <b>எப்படி:</b> கேட்கும்போது Allow. தவறினால் Settings → Apps → Ezy Fajrcall → Notifications → ON.</p>
+  <p data-l="en">The Fajr call screen and companion alerts come through it. <b>How:</b> tap Allow when asked. Missed it? Settings → Apps → Ezy Fajrcall → Notifications → ON.</p>
+</details>
+<details><summary><span data-l="ta">⏰ அலாரம் & நினைவூட்டல் – சரியான நேரத்தில் அடிக்க</span><span data-l="en">⏰ Alarms & reminders – to ring exactly on time</span></summary>
+  <p data-l="ta"><b>எப்படி:</b> Settings → Apps → Ezy Fajrcall → "Alarms & reminders" → Allow.</p>
+  <p data-l="en"><b>How:</b> Settings → Apps → Ezy Fajrcall → "Alarms & reminders" → Allow.</p>
+</details>
+<details><summary><span data-l="ta">📱 முழு திரை கால் – லாக் ஸ்க்ரீனில் வர</span><span data-l="en">📱 Full-screen call – to show on the lock screen</span></summary>
+  <p data-l="ta">Android 14 மற்றும் புதிய ஃபோன்களில்: Settings → Apps → Ezy Fajrcall → "Full screen notifications" → ON. ஆப்பில் "சரி செய்" அழுத்தினால் நேரடியாக அந்த பக்கம் திறக்கும்.</p>
+  <p data-l="en">On Android 14 and newer: Settings → Apps → Ezy Fajrcall → "Full screen notifications" → ON. Tapping "Fix" in the app opens that page directly.</p>
+</details>
+<details><summary><span data-l="ta">🔋 பேட்டரி: Unrestricted – இரவில் ஆப் நிற்காமல் இருக்க</span><span data-l="en">🔋 Battery: Unrestricted – so the phone doesn't stop it at night</span></summary>
+  <p data-l="ta">ஆப் பின்னணியில் ஓடிக்கொண்டே இருக்காது, அலாரம் நேரத்தில் மட்டும் எழும் – பேட்டரி செலவு மிகக் குறைவு. <b>எப்படி:</b> கேட்கும்போது Allow, அல்லது Settings → Apps → Ezy Fajrcall → Battery → Unrestricted.</p>
+  <p data-l="en">The app doesn't keep running; it only wakes at alarm time – battery use is tiny. <b>How:</b> tap Allow when asked, or Settings → Apps → Ezy Fajrcall → Battery → Unrestricted.</p>
+</details>
+<details><summary><span data-l="ta">🚀 Autostart / Background – Xiaomi, Oppo, Vivo, Realme, Samsung</span><span data-l="en">🚀 Autostart / Background – Xiaomi, Oppo, Vivo, Realme, Samsung</span></summary>
+  <p data-l="ta">இந்த ஃபோன்கள் ஆப்பை தானாக நிறுத்திவிடும். இதை ON செய்யாவிட்டால் கால் வராமல் போகலாம்.</p>
+  <p data-l="en">These phones stop apps by themselves. If this is not on, the call may not come.</p>
+  <ul>
+    <li><b>Xiaomi / Redmi / POCO:</b> Settings → Apps → Manage apps → Ezy Fajrcall → Autostart ON • Battery saver → No restrictions</li>
+    <li><b>Oppo / Realme:</b> Settings → Apps → Ezy Fajrcall → Allow auto launch ON • Allow background activity ON</li>
+    <li><b>Vivo / iQOO:</b> Settings → Battery → Background power consumption → Ezy Fajrcall → Allow • i Manager → Autostart ON</li>
+    <li><b>Samsung:</b> Settings → Apps → Ezy Fajrcall → Battery → Unrestricted • Battery → Background usage limits → Never sleeping apps → add Ezy Fajrcall</li>
+    <li><b>OnePlus:</b> Settings → Apps → Ezy Fajrcall → Battery → Don't optimise / Allow background activity</li>
+  </ul>
+  <p data-l="ta">பிறகு ஆப்பில் "ON செய்துவிட்டேன்" ✔ போடுங்கள்.</p>
+  <p data-l="en">Then tick "I turned it on" in the app.</p>
+</details>
+<details><summary><span data-l="ta">📍 இடம் (GPS) – ஃபஜர் நேரம் கணக்கிட மட்டும்</span><span data-l="en">📍 Location (GPS) – only to calculate Fajr time</span></summary>
+  <p data-l="ta">"GPS" அழுத்தும்போது ஒரு முறை மட்டும் எடுக்கும். உங்கள் இடம் எங்கும் அனுப்பப்படாது. "While using the app" தேர்வு செய்தால் போதும்.</p>
+  <p data-l="en">Read once when you tap "GPS". Your location is never sent anywhere. "While using the app" is enough.</p>
+</details>
+
+<!-- ============ HOW IT WORKS ============ -->
+<h2 data-l="ta">🕌 ஆப் எப்படி வேலை செய்கிறது?</h2>
+<h2 data-l="en">🕌 How the app works</h2>
+<div class="card">
+<ol class="steps">
+  <li>
+    <div data-l="ta"><b>ஃபஜர் நேரம் தானாக:</b> GPS மூலம் உங்கள் ஊரின் ஃபஜர் நேரம் கணக்கிடப்படும் (இன்டர்நெட் தேவையில்லை). உங்கள் பள்ளியின் பாங்கு / இகாமத் நேரத்துக்கு ஏற்ப <span class="k">+1 / +5 / +10</span> அல்லது <span class="k">−</span> நிமிடம் மாற்றலாம் – தினமும் தானாக சேரும். (உதா: GPS 5:00, இகாமத் 5:10 → +10)</div>
+    <div data-l="en"><b>Fajr time, automatic:</b> calculated from GPS for your town (no internet needed). Adjust by <span class="k">+1 / +5 / +10</span> or <span class="k">−</span> minutes to match your masjid's adhan / iqamah – applied every day. (E.g. GPS 5:00, iqamah 5:10 → +10)</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>கால் போல் அடிக்கும்:</b> நேரம் வந்ததும் முழு திரையில் "ஃபஜர் கால்" வரும் – சைலண்ட் / DND-லும். பச்சை பட்டனை அழுத்தி சிறிய நினைவூட்டல் செய்தியை <b>முழுசா (100%)</b> கேட்டால் தான் அலாரம் நிற்கும்.</div>
+    <div data-l="en"><b>Rings like a call:</b> at the time, a full-screen "Fajr Call" rings – even on silent / DND. Press green and listen to the short reminder <b>fully (100%)</b> to stop it.</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>மீண்டும் அழைக்கும்:</b> கட் செய்தால் / எடுக்காவிட்டால் 2 நிமிடத்தில் மீண்டும் (3, 4 அல்லது 5 முறை – நீங்கள் தேர்வு செய்வது).</div>
+    <div data-l="en"><b>Calls again:</b> cut or missed? It calls again in 2 minutes (3, 4 or 5 times – your choice).</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>தோழர்கள் எழுப்புவார்கள்:</b> எல்லா கால்களும் மிஸ் ஆனால், நீங்கள் சேர்த்த தோழர் (2-3 பேர், அவர்களிடமும் இந்த ஆப் வேண்டும்) ஃபோனில் லவுட் அலாரம் அடிக்கும் – அவர் உங்களுக்கு கால் செய்து எழுப்புவார். ⚙️ அமைப்புகள் → WhatsApp-ல் அழைக்கவும்.</div>
+    <div data-l="en"><b>Companions wake you:</b> if every call is missed, a companion you added (2-3 people, who also have the app) gets a loud alarm and calls you. ⚙️ Settings → invite on WhatsApp.</div>
+  </li>
+  <li>
+    <div data-l="ta"><b>ஒரு முறை டெஸ்ட்:</b> இன்ஸ்டால் செய்தவுடன் முகப்பு பக்கத்தின் கீழே உள்ள சிறிய <span class="k">அலாரம் டெஸ்ட்</span> ஐ ஒரு முறை அழுத்திப் பாருங்கள் – 10 வினாடியில் கால் வரும். தினமும் தேவையில்லை.</div>
+    <div data-l="en"><b>Test once:</b> right after installing, tap the small <span class="k">Test the alarm</span> at the bottom of the home screen once – a call comes in 10 seconds. Not needed every day.</div>
+  </li>
+</ol>
+</div>
+
+<!-- ============ SAFE / FAQ ============ -->
+<h2 data-l="ta">🛡 பாதுகாப்பானதா? – கேள்விகள்</h2>
+<h2 data-l="en">🛡 Is it safe? – Questions</h2>
+<details open><summary><span data-l="ta">இதில் வைரஸ் இருக்குமா?</span><span data-l="en">Does it have a virus?</span></summary>
+  <p data-l="ta"><span class="ok">இல்லை.</span> ஆப் EzyLink-ன் சொந்த டிஜிட்டல் கையொப்பத்துடன் (signed) GitHub-ல் தானாக build செய்யப்படுகிறது. விளம்பரம், tracking, மறைமுக கட்டணம் எதுவும் இல்லை. Play Protect எச்சரிக்கை, Play Store-க்கு வெளியே உள்ள எல்லா ஆப்புக்கும் வரும் பொதுவான செய்தி மட்டுமே.</p>
+  <p data-l="en"><span class="ok">No.</span> The app is built automatically on GitHub and signed with EzyLink's own digital signature. No ads, no tracking, no hidden charges. The Play Protect warning is the general message every app from outside the Play Store gets.</p>
+</details>
+<details><summary><span data-l="ta">என் தகவல்கள் என்ன ஆகும்?</span><span data-l="en">What happens to my data?</span></summary>
+  <p data-l="ta">தோழர் வசதிக்கு மட்டும் உங்கள் பெயர், ஃபோன் நம்பர், அலாரம் நேரம் சர்வரில் இருக்கும் – உங்கள் தோழர்களுக்கு மட்டும் தெரியும். இடம் (GPS) ஃபோனிலேயே இருக்கும். ஆப்பில் "என் தகவல்களை நீக்கு" மூலம் எப்போதும் நீக்கலாம். <a href="privacy.html" style="color:var(--gold)">தனியுரிமைக் கொள்கை</a></p>
+  <p data-l="en">Only for companions, your name, phone and alarm times are on our server – visible only to your companions. Location (GPS) stays on your phone. Delete anytime in the app with "Delete my data". <a href="privacy.html" style="color:var(--gold)">Privacy policy</a></p>
+</details>
+<details><summary><span data-l="ta">இன்டர்நெட் வேண்டுமா? பேட்டரி செலவாகுமா?</span><span data-l="en">Does it need internet? Does it drain battery?</span></summary>
+  <p data-l="ta">ஃபஜர் கால் இன்டர்நெட் இல்லாமலும் அடிக்கும். தோழர் அலர்ட்டுக்கு மட்டும் இன்டர்நெட் தேவை. பேட்டரி செலவு மிகக் குறைவு.</p>
+  <p data-l="en">The Fajr call rings without internet. Only companion alerts need internet. Battery use is tiny.</p>
+</details>
+<details><summary><span data-l="ta">புதிய அப்டேட் எப்படி வரும்?</span><span data-l="en">How do I get updates?</span></summary>
+  <p data-l="ta">புதிய வெர்ஷன் வந்தால் ஆப்பே "🆕 புதிய அப்டேட்" என்று சொல்லும். அல்லது இந்த பக்கத்தில் மீண்டும் டவுன்லோட் செய்து பழைய ஆப்பின் மேலேயே Install செய்யுங்கள் – <b>Uninstall செய்ய வேண்டாம்</b>, உங்கள் செட்டிங்ஸ் அப்படியே இருக்கும்.</p>
+  <p data-l="en">The app tells you "🆕 New update" by itself. Or download again from this page and install over the old app – <b>do not uninstall</b>, your settings stay.</p>
+</details>
+<details><summary><span data-l="ta">கால் வரவில்லையா?</span><span data-l="en">The call did not come?</span></summary>
+  <p data-l="ta">ஆப்பை திறந்து முகப்பு பக்கத்தில் சிவப்பு ⛔ ஏதாவது இருக்கிறதா பாருங்கள் → "சரி செய்". Xiaomi / Oppo / Vivo-ல் Autostart ON செய்யுங்கள். ஆப்பை Recent apps-லிருந்து "Clear all" செய்தாலும் அடிக்கும், ஆனால் "Force stop" செய்ய வேண்டாம்.</p>
+  <p data-l="en">Open the app and look for a red ⛔ on the home screen → "Fix". On Xiaomi / Oppo / Vivo turn on Autostart. Clearing recent apps is fine, but don't "Force stop" the app.</p>
+</details>
+
+<p style="text-align:center;margin-top:30px">
+  <a class="dl" href="https://github.com/ezylinksoftware-collab/fajr-call-app/releases/latest/download/EzyFajrcall.apk"><span data-l="ta">⬇ ஆப் டவுன்லோட்</span><span data-l="en">⬇ Download app</span></a>
+</p>
+
+<footer>
+  <b style="color:var(--gold)">Powered by EzyLink</b><br>
+  📞 <a href="tel:+919840277270">+91 98402 77270</a> • <a href="https://wa.me/919840277270">WhatsApp</a><br>
+  <a href="privacy.html">Privacy policy</a> • <a href="delete.html">Delete my data</a>
+</footer>
+</div>
+<script>
+function setL(l){document.body.className=l;document.documentElement.lang=l;
+document.getElementById('b-ta').classList.toggle('on',l=='ta');document.getElementById('b-en').classList.toggle('on',l=='en');
+try{localStorage.setItem('fl',l)}catch(e){}}
+(function(){var q=new URLSearchParams(location.search).get('lang');var s=null;try{s=localStorage.getItem('fl')}catch(e){}
+setL(q||s||((navigator.language||'').indexOf('ta')==0?'ta':'ta'));})();
+// Show the latest version and size (optional; the button works without it).
+fetch('https://api.github.com/repos/ezylinksoftware-collab/fajr-call-app/releases/latest').then(function(r){return r.json()}).then(function(j){
+  var a=(j.assets||[]).filter(function(x){return /\.apk$/.test(x.name)})[0];if(!j.tag_name||!a)return;
+  var v=j.tag_name.replace(/-b\d+$/,'');document.getElementById('ver').textContent=v+' • '+(a.size/1048576).toFixed(0)+' MB • ';
+}).catch(function(){});
+</script>
+</body>
+</html>
