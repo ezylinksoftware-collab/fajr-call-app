@@ -73,6 +73,27 @@ jobs:
             exit 1
           fi
 
+      # Google Play needs an Android App Bundle (.aab), signed with the same
+      # upload key. PLAY_STORE=true switches off the GitHub in-app updater
+      # (Play does not allow self-updates) and shares the Play link instead.
+      - name: Build Play Store bundle (AAB)
+        run: flutter build appbundle --release --dart-define=PLAY_STORE=true --dart-define=APP_VERSION=${{ steps.ver.outputs.name }} --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
+
+      - name: Verify AAB is signed with the release key
+        run: |
+          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | tee aabsigner.txt
+          if grep -qi "CN=Android Debug" aabsigner.txt || ! grep -q "SHA256" aabsigner.txt; then
+            echo "::error::AAB is not signed with the release key."
+            exit 1
+          fi
+          cp build/app/outputs/bundle/release/app-release.aab "EzyFajrcall-v${{ steps.ver.outputs.name }}-play.aab"
+
+      - name: Upload Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: EzyFajrcall-v${{ steps.ver.outputs.name }}-play-aab
+          path: EzyFajrcall-v${{ steps.ver.outputs.name }}-play.aab
+
       - name: Remove keystore from runner
         if: always()
         run: rm -f "$RUNNER_TEMP/fajr-release.jks"
@@ -94,11 +115,14 @@ jobs:
         run: |
           TAG="v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.build }}"
           APK="EzyFajrcall-v${{ steps.ver.outputs.name }}.apk"
+          # Same file under a fixed name, so the download page link
+          # .../releases/latest/download/EzyFajrcall.apk never changes.
+          cp "$APK" EzyFajrcall.apk
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$APK" EzyFajrcall.apk --clobber
           else
-            gh release create "$TAG" "$APK" --latest \
+            gh release create "$TAG" "$APK" EzyFajrcall.apk --latest \
               --target "${{ github.event.pull_request.head.sha || github.sha }}" \
               --title "Ezy Fajrcall v${{ steps.ver.outputs.name }} (${{ steps.ver.outputs.build }})" \
-              --notes "Install over the old app. The app also offers this update by itself."
+              --notes "Download page: https://ezylinksoftware-collab.github.io/fajr-call-app/ . Install over the old app (do not uninstall). The app also offers this update by itself."
           fi
