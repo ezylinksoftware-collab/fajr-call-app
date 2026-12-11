@@ -28,6 +28,13 @@ const _steps = [
     'At Fajr time for your location, your phone rings like an incoming call, even when it is locked, the screen is off or it is on silent.\n\nJust turn the main switch ON. It comes every day by itself.',
   ),
   _Step(
+    Icons.schedule,
+    'உங்கள் பள்ளி நேரத்துக்கு மாற்றலாம்',
+    'Match your masjid time',
+    'GPS மூலம் உங்கள் ஊரின் ஃபஜர் நேரம் தானாக வரும். உங்கள் பள்ளியில் பாங்கு / இகாமத் கொஞ்சம் முன்ன பின்ன என்றால், முகப்பு பக்கம் → "ஃபஜர் கால் நேரம்" → +1 / +5 / +10 (அல்லது –) அழுத்தி மாற்றுங்கள்.\n\nஉதா: GPS 5:00, இகாமத் 5:10 → +10. தினமும் இதே மாற்றம் தானாக சேரும்.',
+    'GPS gives your town\'s Fajr time automatically. If your masjid\'s adhan / iqamah is a bit earlier or later, go to Home → "Fajr call time" and tap +1 / +5 / +10 (or minus).\n\nE.g. GPS 5:00, iqamah 5:10 → +10. The same change is applied every day.',
+  ),
+  _Step(
     Icons.call,
     'பச்சை பட்டனை அழுத்தி முழுசா கேளுங்கள்',
     'Press green and listen fully',
@@ -52,8 +59,8 @@ const _steps = [
     Icons.check_circle,
     'ஒரு முறை டெஸ்ட் செய்யுங்கள்',
     'Test it once',
-    '"முழு டெஸ்ட்" பட்டனை அழுத்துங்கள். 10 வினாடியில் கால் வரும் – நிஜ ஃபஜர் மாதிரியே வேலை செய்கிறதா என்று பாருங்கள். இன்றைய நிஜ கால் மாறாது.\n\nசந்தேகமா? இந்த வழிகாட்டியை ? பட்டனில் மீண்டும் பார்க்கலாம்.',
-    'Press "Full Test". A call comes in 10 seconds, so you can see it works like a real Fajr morning. Today\'s real call is not changed.\n\nAny doubt? Open this guide again from the ? button.',
+    'முகப்பு பக்கத்தின் கீழே உள்ள சிறிய "அலாரம் டெஸ்ட் (முதல் முறை மட்டும்)" ஐ ஒரு முறை அழுத்துங்கள். 10 வினாடியில் கால் வரும் – உங்கள் ஃபோனில் சரியாக வேலை செய்கிறதா என்று பார்க்க மட்டும். தினமும் தேவையில்லை. இன்றைய நிஜ கால் மாறாது.\n\nசந்தேகமா? இந்த வழிகாட்டியை ? பட்டனில் மீண்டும் பார்க்கலாம். அனுமதிகள் பற்றி: 🛡 பட்டன்.',
+    'Tap the small "Test the alarm (first time only)" at the bottom of the home screen once. A call comes in 10 seconds, just to check it works on your phone. Not needed every day. Today\'s real call is not changed.\n\nAny doubt? Open this guide again from the ? button. About permissions: the 🛡 button.',
   ),
 ];
 

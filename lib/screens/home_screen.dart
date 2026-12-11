@@ -11,6 +11,7 @@ import '../scheduler.dart';
 import '../store.dart';
 import '../updater.dart';
 import 'guide_screen.dart';
+import 'info_screen.dart';
 import 'incoming_call_screen.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
@@ -45,7 +46,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       // New installers: short "how it works" guide once, after setup.
       if (store.setupDone && !store.guideSeen) await _openGuide();
-      if (mounted) Updater.check(context, t);
+      if (mounted && !kPlayBuild) Updater.check(context, t);
     });
   }
 
@@ -228,9 +229,149 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _setOffset(int mins) async {
-    store.preFajrMinutes = mins;
+    await store.setCallOffset(mins);
     setState(() {});
     if (store.masterOn) await FajrScheduler.refresh();
+  }
+
+  /// "Set exact time": the user picks the clock time (e.g. 5:10 for the
+  /// iqamah); we keep it as minutes after / before the GPS Fajr time, so it
+  /// follows the Fajr time as it moves through the year.
+  Future<void> _pickCallTime() async {
+    final fajr = nextGpsFajr(store);
+    final cur = fajr.add(Duration(minutes: store.callOffset));
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute),
+      helpText: t ? 'கால் வர வேண்டிய நேரம்' : 'Time for your call',
+    );
+    if (picked == null) return;
+    final want = DateTime(fajr.year, fajr.month, fajr.day, picked.hour, picked.minute);
+    final diff = want.difference(DateTime(fajr.year, fajr.month, fajr.day, fajr.hour, fajr.minute)).inMinutes;
+    if (diff.abs() > AppStore.maxOffset) {
+      _snack(t
+          ? 'ஃபஜர் நேரத்திலிருந்து ${AppStore.maxOffset} நிமிடத்துக்குள் மட்டும் வைக்கலாம்.'
+          : 'Please pick a time within ${AppStore.maxOffset} minutes of Fajr.');
+      return;
+    }
+    await _setOffset(diff);
+    _snack(t ? '✅ தினமும் ஃபஜர் ${_offsetText(diff)}' : '✅ Every day: ${_offsetText(diff)}');
+  }
+
+  String _offsetText(int m) {
+    if (m == 0) return t ? 'சரியான நேரத்தில்' : 'exactly at Fajr time';
+    return t
+        ? (m > 0 ? '$m நிமிடம் கழித்து' : '${-m} நிமிடம் முன்பு')
+        : (m > 0 ? '$m min after Fajr' : '${-m} min before Fajr');
+  }
+
+  Widget _stepBtn(int delta) {
+    final off = store.callOffset;
+    final next = (off + delta).clamp(-AppStore.maxOffset, AppStore.maxOffset);
+    return OutlinedButton(
+      onPressed: busy || next == off ? null : () => _setOffset(next),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(52, 38),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        side: BorderSide(color: kGold.withValues(alpha: 0.6)),
+      ),
+      child: Text(delta > 0 ? '+$delta' : '$delta', style: const TextStyle(color: Colors.white)),
+    );
+  }
+
+  Widget _timeCard() {
+    final fajr = nextGpsFajr(store);
+    final off = store.callOffset;
+    final call = fajr.add(Duration(minutes: off));
+    return sectionCard(
+      title: t ? 'ஃபஜர் கால் நேரம்' : 'Fajr call time',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t ? 'GPS ஃபஜர் நேரம்' : 'Fajr time (GPS)',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              Text(formatTime(fajr), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ]),
+          ),
+          const Icon(Icons.arrow_forward, color: Colors.white38, size: 18),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t ? 'உங்கள் கால் நேரம்' : 'Your call time',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              Text(formatTime(call),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kGold)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text(_offsetText(off), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          _stepBtn(-10), _stepBtn(-5), _stepBtn(-1), _stepBtn(1), _stepBtn(5), _stepBtn(10),
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          TextButton.icon(
+            onPressed: busy ? null : _pickCallTime,
+            icon: const Icon(Icons.edit_calendar, size: 18, color: kGold),
+            label: Text(t ? 'நேரத்தை நேரடியாக வை' : 'Set exact time',
+                style: const TextStyle(color: Colors.white)),
+          ),
+          const Spacer(),
+          if (off != 0)
+            TextButton(
+              onPressed: busy ? null : () => _setOffset(0),
+              child: Text(t ? 'GPS நேரத்துக்கு மாற்று' : 'Reset to GPS',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+            ),
+        ]),
+        Text(
+          t
+              ? 'உதா: GPS 5:00 காட்டி, உங்கள் பள்ளியில் இகாமத் 5:10 என்றால் +10 வையுங்கள். இந்த மாற்றம் தினமும் தானாக சேர்க்கப்படும்.'
+              : 'E.g. GPS says 5:00 and your masjid\'s iqamah is 5:10: set +10. This change is applied every day.',
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _openInfo() async {
+    await stopPreview();
+    if (!mounted) return;
+    await Navigator.push(context,
+        MaterialPageRoute<void>(builder: (_) => InfoScreen(isTamil: t)));
+  }
+
+  /// Small, low-key test link: only for checking the alarm once after install.
+  Widget _testLink() {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.white12),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: ListTile(
+        dense: true,
+        leading: const Icon(Icons.notifications_active_outlined, color: Colors.white54, size: 22),
+        title: Text(t ? 'அலாரம் டெஸ்ட் (முதல் முறை மட்டும்)' : 'Test the alarm (first time only)',
+            style: const TextStyle(fontSize: 13, color: Colors.white70)),
+        subtitle: Text(
+          t
+              ? 'உங்கள் ஃபோனில் கால் சரியாக வருகிறதா என்று ஒரு முறை பார்க்க மட்டும். தினமும் தேவையில்லை. நிஜ ஃபஜர் கால் மாறாது.'
+              : 'Only to check once that the call works on your phone. Not needed every day. Your real Fajr call is not changed.',
+          style: const TextStyle(fontSize: 11, color: Colors.white38),
+        ),
+        trailing: const Icon(Icons.play_circle_outline, color: kGold, size: 26),
+        onTap: busy
+            ? null
+            : () async {
+                await stopPreview();
+                await widget.onTestCall();
+                await reload();
+              },
+      ),
+    );
   }
 
   Future<void> _openSetup() async {
@@ -255,6 +396,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
         ]),
         actions: [
+          IconButton(
+            tooltip: t ? 'அனுமதிகள் & பாதுகாப்பு' : 'Permissions & safety',
+            icon: const Icon(Icons.verified_user_outlined, color: kGold),
+            onPressed: _openInfo,
+          ),
           IconButton(
             tooltip: t ? 'எப்படி வேலை செய்கிறது?' : 'How it works',
             icon: const Icon(Icons.help_outline, color: kGold),
@@ -392,6 +538,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             child: Text(t ? 'சரி செய்' : 'Fix', style: const TextStyle(color: kGold)),
                           ),
                       ])),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _openInfo,
+                      icon: const Icon(Icons.info_outline, size: 16, color: Colors.white54),
+                      label: Text(t ? 'இந்த அனுமதிகள் ஏன்? பாதுகாப்பானதா?' : 'Why these permissions? Is it safe?',
+                          style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    ),
+                  ),
                   if (!allOk) ...[
                     const SizedBox(height: 6),
                     SizedBox(
@@ -408,44 +563,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             const SizedBox(height: 12),
 
-            ElevatedButton.icon(
-              onPressed: () async {
-                await stopPreview();
-                await widget.onTestCall();
-                await reload();
-              },
-              icon: const Icon(Icons.call),
-              label: Text(
-                t ? 'முழு டெஸ்ட் (கால் + ரீ-கால் + தோழர் அலர்ட்)' : 'Full Test (Call + Retries + Companion Alert)',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: kGold,
-                foregroundColor: kBg,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            sectionCard(
-              title: t ? 'ஃபஜர் கால் – முன்கூட்டியே எழுப்ப' : 'Fajr call – ring earlier',
-              child: Wrap(
-                spacing: 8,
-                children: [0, 15, 30].map((mins) {
-                  final selected = store.preFajrMinutes == mins;
-                  return ChoiceChip(
-                    label: Text(mins == 0
-                        ? (t ? 'சரியான நேரம்' : 'Exact Time')
-                        : (t ? '$mins நிமிடம் முன்பு' : '$mins mins early')),
-                    selected: selected,
-                    selectedColor: kGold,
-                    labelStyle: TextStyle(color: selected ? Colors.black : Colors.white),
-                    onSelected: (_) => _setOffset(mins),
-                  );
-                }).toList(),
-              ),
-            ),
+            _timeCard(),
             const SizedBox(height: 12),
 
             sectionCard(
@@ -494,6 +612,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ]),
             ),
+            const SizedBox(height: 12),
+            _testLink(),
             const SizedBox(height: 12),
             Text(
               t

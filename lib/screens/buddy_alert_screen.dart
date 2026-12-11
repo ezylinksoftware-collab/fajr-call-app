@@ -69,6 +69,7 @@ class _BuddyAlertScreenState extends State<BuddyAlertScreen> {
     if (closing) return;
     closing = true;
     await Alarm.stop(widget.alarmId);
+    await clearBuddyNotifications(a.code, a.day);
     if (!mounted) return;
     if (msg != null) {
       setState(() => note = msg);
@@ -79,6 +80,7 @@ class _BuddyAlertScreenState extends State<BuddyAlertScreen> {
 
   Future<void> _call() async {
     await Alarm.stop(widget.alarmId);
+    await clearBuddyNotifications(a.code, a.day);
     final s = await AppStore.load();
     BuddyApi(s).ack(a.code, a.day).catchError((_) {});
     if (a.phone.isNotEmpty) {

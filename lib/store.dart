@@ -38,12 +38,41 @@ class AppStore {
   int get preFajrMinutes => _p.getInt('preFajrMinutes') ?? 0;
   set preFajrMinutes(int v) => _p.setInt('preFajrMinutes', v);
 
-  /// Manual fine-tune of the calculated Fajr time, in minutes (-30..+30).
+  /// Manual fine-tune of the calculated Fajr time, in minutes.
   int get adjustMinutes => _p.getInt('adjustMinutes') ?? 0;
   set adjustMinutes(int v) => _p.setInt('adjustMinutes', v);
 
-  int get streak => _p.getInt('streakCount') ?? 0;
+  /// Minutes between the GPS Fajr time and the first call: minus = earlier,
+  /// plus = later (e.g. +10 for an iqamah 10 minutes after the adhan).
+  /// Old versions had a separate "ring earlier" choice; both are folded in.
+  static const int maxOffset = 90;
+  int get callOffset =>
+      (adjustMinutes - preFajrMinutes).clamp(-maxOffset, maxOffset);
+  Future<void> setCallOffset(int v) async {
+    await _p.setInt('adjustMinutes', v.clamp(-maxOffset, maxOffset));
+    await _p.setInt('preFajrMinutes', 0);
+  }
+
+  /// Fajr streak. Shown as 0 once a Fajr morning was missed (the last
+  /// awake Fajr day is older than yesterday).
+  int get streak {
+    final v = _p.getInt('streakCount') ?? 0;
+    if (v == 0) return 0;
+    final last = lastAwakeFajrDay;
+    if (last == 0) return v; // old install without day history: keep
+    final now = DateTime.now();
+    final y = DateTime(now.year, now.month, now.day - 1);
+    final yKey = y.year * 10000 + y.month * 100 + y.day;
+    return last >= yKey ? v : 0;
+  }
+
   set streak(int v) => _p.setInt('streakCount', v);
+
+  /// Latest real Fajr day (yyyymmdd) the user woke up for, 0 if none.
+  int get lastAwakeFajrDay {
+    final f = awakeDays.where((d) => d < 30000000);
+    return f.isEmpty ? 0 : f.reduce(max);
+  }
 
   /// 'adhan_makkah' (default), 'heavy' or 'custom'. Madinah was removed.
   String get ringtone {

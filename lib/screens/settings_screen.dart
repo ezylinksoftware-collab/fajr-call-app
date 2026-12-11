@@ -109,6 +109,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _snack(t ? '✅ சேமிக்கப்பட்டது' : '✅ Saved');
       });
 
+  Future<void> _deleteMyData() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(t ? 'என் தகவல்களை நீக்கவா?' : 'Delete my data?'),
+        content: Text(t
+            ? 'சர்வரில் உள்ள உங்கள் பெயர், ஃபோன் நம்பர், தோழர் இணைப்புகள், அலாரம் நேரங்கள் அனைத்தும் நிரந்தரமாக நீக்கப்படும். உங்கள் தோழர்களுக்கு இனி அலர்ட் போகாது. ஃபஜர் அலாரம் உங்கள் ஃபோனில் வழக்கம் போல் வேலை செய்யும்.'
+            : 'Your name, phone number, companion links and alarm times on our server will be deleted permanently. Companions will no longer get alerts for you. Your Fajr alarm on this phone keeps working.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t ? 'வேண்டாம்' : 'Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t ? 'நீக்கு' : 'Delete', style: const TextStyle(color: Colors.redAccent))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(() async {
+      await api.deleteMe();
+      s.myCode = '';
+      s.myName = '';
+      s.myPhone = '';
+      await s.setSentToken('');
+      _name.clear();
+      _phone.clear();
+      if (mounted) setState(() { myBuddies = []; watching = []; });
+      _snack(t ? '✅ உங்கள் தகவல்கள் நீக்கப்பட்டன' : '✅ Your data was deleted');
+    });
+  }
+
   Future<void> _addBuddy() => _run(() async {
         final code = _buddyCode.text.trim().toUpperCase();
         if (code.length != 6) {
@@ -144,15 +174,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (s.masterOn) await FajrScheduler.refresh();
   }
 
-  Future<void> _adjust(int delta) async {
-    s.adjustMinutes = (s.adjustMinutes + delta).clamp(-30, 30);
-    setState(() {});
-    if (s.masterOn) await FajrScheduler.refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final next = nextFirstRing(s);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF061A14),
@@ -238,6 +261,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         label: Text(t ? 'சேமி' : 'Save'),
                         style: goldButton(),
                       ),
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => launchUrl(Uri.parse(kPrivacyUrl),
+                              mode: LaunchMode.externalApplication),
+                          icon: const Icon(Icons.privacy_tip_outlined, size: 18, color: Colors.white54),
+                          label: Text(t ? 'தனியுரிமைக் கொள்கை' : 'Privacy policy',
+                              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                        ),
+                        TextButton.icon(
+                          onPressed: busy || s.myCode.isEmpty ? null : _deleteMyData,
+                          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                          label: Text(t ? 'என் தகவல்களை நீக்கு' : 'Delete my data',
+                              style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                        ),
+                      ],
                     ),
                     const Divider(height: 28, color: Colors.white24),
                     Text(t ? 'தோழரை சேர்க்க (அவர்களின் கோட்)' : 'Add a companion (their code)',
@@ -349,22 +390,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : 'Each call rings for 1 minute. Missed or stopped early: it calls again after 2 minutes. If the last call is missed too, your companions are alerted.',
                       style: const TextStyle(color: Colors.white70, fontSize: 12),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              sectionCard(
-                title: t ? 'ஃபஜர் நேரத்தை சரிசெய் (கையால்)' : 'Fine-tune Fajr time',
-                child: Row(
-                  children: [
-                    IconButton(onPressed: () => _adjust(-1), icon: const Icon(Icons.remove_circle, color: Color(0xFFD4AF37))),
-                    Text(
-                      '${s.adjustMinutes >= 0 ? '+' : ''}${s.adjustMinutes} ${t ? 'நிமி' : 'min'}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
-                    IconButton(onPressed: () => _adjust(1), icon: const Icon(Icons.add_circle, color: Color(0xFFD4AF37))),
-                    const Spacer(),
-                    Text('${t ? 'அடுத்து' : 'Next'}: ${formatTime(next)}', style: const TextStyle(color: Colors.white70)),
                   ],
                 ),
               ),

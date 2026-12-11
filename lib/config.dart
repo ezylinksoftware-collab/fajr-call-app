@@ -55,6 +55,18 @@ const String kEzyLinkPhoneLabel = '+91 98402 77270';
 const String kAppVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
 const String kAppBuild = String.fromEnvironment('APP_BUILD', defaultValue: '0');
 
-/// Always the newest APK (the in-app updater uses the same releases).
-const String kDownloadUrl =
+/// true only in the Google Play build (CI passes --dart-define=PLAY_STORE=true
+/// to the .aab). Play does not allow apps to update themselves from outside
+/// Play, so the GitHub in-app updater is switched off there.
+const bool kPlayBuild = bool.fromEnvironment('PLAY_STORE');
+
+/// Where friends download the app (shared in the WhatsApp invite).
+const String kPlayUrl =
+    'https://play.google.com/store/apps/details?id=com.fajrcall.fajr_call';
+const String kGithubUrl =
     'https://github.com/ezylinksoftware-collab/fajr-call-app/releases/latest';
+const String kDownloadUrl = kPlayBuild ? kPlayUrl : kGithubUrl;
+
+/// Privacy policy (also linked from the Play listing).
+const String kPrivacyUrl =
+    'https://ezylinksoftware-collab.github.io/fajr-call-app/privacy.html';

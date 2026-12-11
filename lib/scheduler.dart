@@ -58,9 +58,14 @@ DateTime fajrOn(DateTime date, double lat, double lng) {
 }
 
 /// When the first call of that date rings, after the user's offsets.
-DateTime firstRingOn(DateTime date, AppStore s) => fajrOn(date, s.lat, s.lng)
-    .subtract(Duration(minutes: s.preFajrMinutes))
-    .add(Duration(minutes: s.adjustMinutes));
+DateTime firstRingOn(DateTime date, AppStore s) =>
+    fajrOn(date, s.lat, s.lng).add(Duration(minutes: s.callOffset));
+
+/// GPS Fajr time (no offset) of the morning of the next call.
+DateTime nextGpsFajr(AppStore s) {
+  final n = nextFirstRing(s);
+  return fajrOn(DateTime(n.year, n.month, n.day), s.lat, s.lng);
+}
 
 /// First ring of an alarm type on that date (Sahar / Tahajjud: the user's time).
 DateTime firstRingFor(WakeKind k, DateTime date, AppStore s) {
@@ -429,9 +434,15 @@ class FajrScheduler {
     if (isTestDay(info.day)) {
       await s.setTest(info.day, null);
     } else if (!s.awakeDays.contains(info.day)) {
+      // The streak counts Fajr only, and restarts after a missed morning.
+      if (kindOfDay(info.day) == WakeKind.fajr) {
+        final d = DateTime(info.day ~/ 10000, info.day ~/ 100 % 100, info.day % 100 - 1);
+        final prev = d.year * 10000 + d.month * 100 + d.day;
+        final last = s.lastAwakeFajrDay;
+        final keep = last == 0 || last >= prev; // 0: old install, keep count
+        s.streak = keep ? s.streak + 1 : 1;
+      }
       await s.addAwakeDay(info.day);
-      // The streak counts Fajr only.
-      if (kindOfDay(info.day) == WakeKind.fajr) s.streak = s.streak + 1;
     }
     // Remember first, so an offline phone retries later; then try now.
     await s.setPendingAwake({...s.pendingAwake, info.day}.toList());

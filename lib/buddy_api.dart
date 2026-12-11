@@ -136,6 +136,13 @@ class BuddyApi {
     return (name as String?) ?? '';
   }
 
+  /// Deletes this phone's companion data on the server (name, phone,
+  /// companion links, alarm sessions, push token). Required by Google Play.
+  Future<void> deleteMe() async {
+    if (store.myCode.isEmpty) return;
+    await _rpc('fajr_delete_me', _auth);
+  }
+
   Future<void> removeBuddy(String buddyCode) async {
     await _rpc('fajr_remove_buddy', {..._auth, 'p_buddy_code': buddyCode});
   }

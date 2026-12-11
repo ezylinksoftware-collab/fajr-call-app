@@ -4,6 +4,7 @@ import '../buddy_api.dart';
 import '../health.dart';
 import '../scheduler.dart';
 import '../store.dart';
+import 'info_screen.dart';
 import 'ui.dart';
 
 /// First launch: language, name/phone, and every permission in one place.
@@ -184,6 +185,13 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 6),
                 ...items.map(_row),
+                TextButton.icon(
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute<void>(builder: (_) => InfoScreen(isTamil: t))),
+                  icon: const Icon(Icons.verified_user_outlined, size: 18, color: kGold),
+                  label: Text(t ? 'ஒவ்வொரு அனுமதியும் ஏன்? ஆப் பாதுகாப்பானதா?' : 'Why each permission? Is the app safe?',
+                      style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                ),
               ]),
             ),
             const SizedBox(height: 16),
