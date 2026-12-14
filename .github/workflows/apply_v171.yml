@@ -1,0 +1,46 @@
+name: One-time apply v1.7.1 (from v171.patch)
+
+on:
+  push:
+    branches: [ ezylinksoftware-collab-patch-1 ]
+    paths: [ 'v171.patch', '.github/workflows/apply_v171.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        id: chk
+        run: |
+          if [ -f v171.patch ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Apply v171.patch
+        if: steps.chk.outputs.go == '1'
+        run: |
+          echo "099bed7f10e14f3425e658c6e1327271ab684b3f185522f0cca8380d4f5eb9cd  v171.patch" | sha256sum -c -
+          git apply --index v171.patch
+          git rm -q v171.patch
+          git add -A
+          git status --short
+      - name: Commit
+        if: steps.chk.outputs.go == '1'
+        run: |
+          git config user.name "Ezylink"
+          git config user.email "ezylinksoftware@gmail.com"
+          git commit -q -F - <<'MSG'
+          v1.7.1: premium Test call button + "Test call started" note
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          Claude-Session: https://claude.ai/code/session_01NQDmVZaWENNEDPFcZwS2kM
+          MSG
+          git push
+      - name: Start APK + AAB build
+        if: steps.chk.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build_apk.yml --ref ezylinksoftware-collab-patch-1
