@@ -344,32 +344,85 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         MaterialPageRoute<void>(builder: (_) => InfoScreen(isTamil: t)));
   }
 
-  /// Small, low-key test link: only for checking the alarm once after install.
+  /// Premium "Test call" button: rings a real test call in 10 seconds.
   Widget _testLink() {
+    final running = store.testAlertAt != null &&
+        store.testAlertAt!.add(const Duration(minutes: 10)).isAfter(DateTime.now());
     return Container(
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.white12),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: ListTile(
-        dense: true,
-        leading: const Icon(Icons.notifications_active_outlined, color: Colors.white54, size: 22),
-        title: Text(t ? 'அலாரம் டெஸ்ட் (முதல் முறை மட்டும்)' : 'Test the alarm (first time only)',
-            style: const TextStyle(fontSize: 13, color: Colors.white70)),
-        subtitle: Text(
-          t
-              ? 'உங்கள் ஃபோனில் கால் சரியாக வருகிறதா என்று ஒரு முறை பார்க்க மட்டும். தினமும் தேவையில்லை. நிஜ ஃபஜர் கால் மாறாது.'
-              : 'Only to check once that the call works on your phone. Not needed every day. Your real Fajr call is not changed.',
-          style: const TextStyle(fontSize: 11, color: Colors.white38),
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF145A43), Color(0xFF0A3326)],
         ),
-        trailing: const Icon(Icons.play_circle_outline, color: kGold, size: 26),
-        onTap: busy
-            ? null
-            : () async {
-                await stopPreview();
-                await widget.onTestCall();
-                await reload();
-              },
+        border: Border.all(color: kGold.withValues(alpha: 0.75), width: 1.4),
+        boxShadow: [
+          BoxShadow(color: kGold.withValues(alpha: 0.18), blurRadius: 18, spreadRadius: 1),
+          const BoxShadow(color: Colors.black54, blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          splashColor: kGold.withValues(alpha: 0.25),
+          onTap: busy
+              ? null
+              : () async {
+                  await stopPreview();
+                  await widget.onTestCall();
+                  await reload();
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFF3D77A), kGold, Color(0xFFA8841E)],
+                  ),
+                  boxShadow: [BoxShadow(color: kGold.withValues(alpha: 0.5), blurRadius: 14)],
+                ),
+                child: const Icon(Icons.phone_in_talk_rounded, color: kBg, size: 28),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                    running
+                        ? (t ? 'டெஸ்ட் கால் நடக்கிறது…' : 'Test call running…')
+                        : (t ? 'டெஸ்ட் கால்' : 'Test call'),
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold, color: kGold, letterSpacing: 0.3),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    t
+                        ? 'கால் சரியாக வருகிறதா என்று ஒரு முறை பாருங்கள். நிஜ ஃபஜர் கால் மாறாது.'
+                        : 'Check once that the call works. Your real Fajr call is not changed.',
+                    style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.3),
+                  ),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: kGold,
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Text(t ? 'டெஸ்ட்' : 'TEST',
+                    style: const TextStyle(color: kBg, fontWeight: FontWeight.w800, fontSize: 12)),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }

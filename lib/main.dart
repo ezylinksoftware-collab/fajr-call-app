@@ -166,14 +166,48 @@ class _FajrCallAppState extends State<FajrCallApp> {
       return;
     }
     final n = store.attempts;
-    await showDialog<void>(
+    final messenger = ScaffoldMessenger.of(ctx);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 8),
+      backgroundColor: const Color(0xFF0F3D2E),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: kGold, width: 1.2),
+      ),
+      content: Row(children: [
+        const Icon(Icons.check_circle_rounded, color: kGold, size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t ? 'டெஸ்ட் கால் ஆரம்பமானது ✅' : 'Test call started ✅',
+                style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 2),
+            Text(t ? '10 விநாடியில் கால் வரும்.' : 'The call rings in 10 seconds.',
+                style: const TextStyle(color: Colors.white, fontSize: 13)),
+          ]),
+        ),
+      ]),
+      action: SnackBarAction(
+        label: t ? 'விவரம்' : 'Details',
+        textColor: kGold,
+        onPressed: () => _showTestDetails(ctx, t, n),
+      ),
+    ));
+  }
+
+  void _showTestDetails(BuildContext ctx, bool t, int n) {
+    if (!ctx.mounted) return;
+    showDialog<void>(
       context: ctx,
       builder: (c) => AlertDialog(
         backgroundColor: kCard,
-        title: Text(t ? 'முழு டெஸ்ட் ஆரம்பம்' : 'Full test started'),
+        title: Text(t ? 'டெஸ்ட் கால் ஆரம்பமானது' : 'Test call started'),
         content: Text(t
-            ? '10 வினாடியில் கால் வரும். நிஜ ஃபஜர் மாதிரியே:\n\n• கட் செய்தால் அல்லது முழுசா கேட்காமல் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் வரும்.\n• எடுக்காமல் விட்டால் 1 நிமிடம் அடித்து, 2 நிமிடம் கழித்து மீண்டும் வரும்.\n• $n கால்களும் மிஸ் ஆனால்: 1வது தோழர் ஃபோனில் லவுட் அலாரம் அடிக்கும் (ஆப் மூடியிருந்தாலும்). 2 நிமிடத்தில் அவர் "இப்போதே கால் செய்" அழுத்தவில்லை என்றால் 2வது தோழர், பிறகு 3வது தோழர். ஒருவர் அழுத்தினால் மற்றவர்களுக்கு அலர்ட் போகாது.\n• உங்கள் ஃபோன் அதன் பிறகு சைலண்ட் ஆகிவிடும்.\n\nதோழர் ஃபோனில் இன்டர்நெட் ஆன் இருக்க வேண்டும். ஃபோனை லாக் செய்தும் டெஸ்ட் செய்யலாம். இன்றைய நிஜ ஃபஜர் கால் மாறாது.'
-            : 'The call rings in 10 seconds and then works exactly like a real Fajr morning:\n\n• Cut it, or stop before the message ends, and it calls again in 2 minutes.\n• Ignore it and it rings for 1 minute, then again 2 minutes later.\n• After all $n calls are missed, companion 1 gets a loud alarm (even with their app closed). If companion 1 does not press "Call now" within 2 minutes, companion 2, then companion 3. Once one presses it, the others are not alerted.\n• Your own phone then goes silent.\n\nCompanion phones need internet on. You can lock your phone to test that too. Today\'s real Fajr call is not changed.'),
+            ? 'நிஜ ஃபஜர் மாதிரியே:\n\n• கட் செய்தால் அல்லது முழுசா கேட்காமல் நிறுத்தினால் 2 நிமிடத்தில் மீண்டும் வரும்.\n• எடுக்காமல் விட்டால் 1 நிமிடம் அடித்து, 2 நிமிடம் கழித்து மீண்டும் வரும்.\n• $n கால்களும் மிஸ் ஆனால்: 1வது தோழர் ஃபோனில் லவுட் அலாரம் அடிக்கும் (ஆப் மூடியிருந்தாலும்). 2 நிமிடத்தில் அவர் "இப்போதே கால் செய்" அழுத்தவில்லை என்றால் 2வது தோழர், பிறகு 3வது தோழர். ஒருவர் அழுத்தினால் மற்றவர்களுக்கு அலர்ட் போகாது.\n• உங்கள் ஃபோன் அதன் பிறகு சைலண்ட் ஆகிவிடும்.\n\nதோழர் ஃபோனில் இன்டர்நெட் ஆன் இருக்க வேண்டும். இன்றைய நிஜ ஃபஜர் கால் மாறாது.'
+            : 'It works exactly like a real Fajr morning:\n\n• Cut it, or stop before the message ends, and it calls again in 2 minutes.\n• Ignore it and it rings for 1 minute, then again 2 minutes later.\n• After all $n calls are missed, companion 1 gets a loud alarm (even with their app closed). If companion 1 does not press "Call now" within 2 minutes, companion 2, then companion 3. Once one presses it, the others are not alerted.\n• Your own phone then goes silent.\n\nCompanion phones need internet on. Today\'s real Fajr call is not changed.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: Text(t ? 'சரி' : 'OK')),
         ],
