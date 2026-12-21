@@ -23,7 +23,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
   final _phone = TextEditingController();
   bool busy = false;
 
-  bool get t => s?.isTamil ?? true;
+  bool get t => s?.isTamil ?? false;
 
   @override
   void initState() {
@@ -127,28 +127,15 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
         automaticallyImplyLeading: st.setupDone,
         title: Text(t ? 'ஆப் அமைப்பு (ஒரு முறை)' : 'One-time setup',
             style: const TextStyle(color: kGold)),
+        actions: [
+          LangToggle(isTamil: t, onChanged: (v) => setState(() => st.isTamil = v)),
+          const SizedBox(width: 12),
+        ],
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            Wrap(spacing: 8, children: [
-              ChoiceChip(
-                label: const Text('தமிழ்'),
-                selected: t,
-                selectedColor: kGold,
-                labelStyle: TextStyle(color: t ? Colors.black : Colors.white),
-                onSelected: (_) => setState(() => st.isTamil = true),
-              ),
-              ChoiceChip(
-                label: const Text('English'),
-                selected: !t,
-                selectedColor: kGold,
-                labelStyle: TextStyle(color: !t ? Colors.black : Colors.white),
-                onSelected: (_) => setState(() => st.isTamil = false),
-              ),
-            ]),
-            const SizedBox(height: 12),
             sectionCard(
               title: t ? '1. உங்கள் விவரம் (தோழர்கள் கால் செய்ய)' : '1. About you (so companions can call you)',
               child: Column(children: [

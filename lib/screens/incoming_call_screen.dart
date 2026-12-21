@@ -28,6 +28,7 @@ class IncomingCallScreen extends StatefulWidget {
     required this.alarmId,
     required this.info,
     required this.isTamil,
+    this.companions = true,
     this.testRingtoneAsset,
   });
 
@@ -36,6 +37,9 @@ class IncomingCallScreen extends StatefulWidget {
   /// Null for the test call.
   final AttemptInfo? info;
   final bool isTamil;
+
+  /// Companions are alerted for this morning (Sahar / Tahajjud: optional).
+  final bool companions;
 
   /// Only for the test call (real calls ring natively).
   final String? testRingtoneAsset;
@@ -225,9 +229,11 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                       info == null
                           ? (t ? 'டெஸ்ட் கால்' : 'Test call')
                           : info.isFinal
-                          ? (t
-                              ? '🚨 தோழர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
-                              : '🚨 Your companions have been alerted')
+                          ? (widget.companions
+                              ? (t
+                                  ? '🚨 தோழர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
+                                  : '🚨 Your companions have been alerted')
+                              : (t ? '🚨 கடைசி அழைப்பு! எழுந்திருங்கள்' : '🚨 Last call! Wake up'))
                           : (t
                               ? 'அழைப்பு ${info.attempt} / ${info.total}'
                               : 'Call ${info.attempt} / ${info.total}'),

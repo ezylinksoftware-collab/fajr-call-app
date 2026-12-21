@@ -101,3 +101,46 @@ String healthWhy(String id, bool t) {
   }
   return '';
 }
+
+/// Small "EN | தமிழ்" switch for an app bar. Takes almost no room.
+class LangToggle extends StatelessWidget {
+  const LangToggle({super.key, required this.isTamil, required this.onChanged});
+  final bool isTamil;
+  final ValueChanged<bool> onChanged;
+
+  Widget _seg(String label, bool selected, bool tamil) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: selected ? null : () => onChanged(tamil),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: selected ? kGold : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? kBg : Colors.white70)),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Language / மொழி',
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kGold.withValues(alpha: 0.6)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          _seg('EN', !isTamil, false),
+          _seg('தமிழ்', isTamil, true),
+        ]),
+      ),
+    );
+  }
+}

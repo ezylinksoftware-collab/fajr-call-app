@@ -18,7 +18,8 @@ class AppStore {
     return AppStore._(p);
   }
 
-  bool get isTamil => _p.getBool('isTamil') ?? true;
+  /// App language. English by default (v1.8); Tamil one tap away on Home.
+  bool get isTamil => _p.getBool('isTamil') ?? false;
   set isTamil(bool v) => _p.setBool('isTamil', v);
 
   /// Master switch. When false nothing rings and buddies are not alerted.
@@ -185,6 +186,18 @@ class AppStore {
       ? true
       : (_p.getBool('${k.name}On') ?? false);
   Future<void> setKindOn(WakeKind k, bool v) => _p.setBool('${k.name}On', v);
+
+  /// Sahar / Tahajjud: also alert companions when every call is missed?
+  /// Off by default: then only this phone rings. Fajr always alerts them.
+  bool kindCompanions(WakeKind k) => k == WakeKind.fajr
+      ? true
+      : (_p.getBool('${k.name}Companions') ?? false);
+  Future<void> setKindCompanions(WakeKind k, bool v) =>
+      _p.setBool('${k.name}Companions', v);
+
+  /// Companions are alerted for this day's morning (test days: always).
+  bool companionsForDay(int day) =>
+      day >= 30000000 && day < 40000000 ? true : kindCompanions(kindOfDay(day));
 
   /// Time of day in minutes after midnight (Sahar default 4:00, Tahajjud 3:30).
   int kindMinutes(WakeKind k) =>

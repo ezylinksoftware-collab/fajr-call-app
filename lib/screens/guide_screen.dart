@@ -52,8 +52,8 @@ const _steps = [
     Icons.nightlight_round,
     'சஹர் & தஹஜ்ஜுத் (விருப்பம்)',
     'Sahar & Tahajjud (optional)',
-    'ரமலானில் சஹருக்கும், இரவுத் தொழுகை தஹஜ்ஜுத்துக்கும் தனி அலாரம் வைக்கலாம். நேரத்தை நீங்களே தேர்வு செய்யுங்கள். ஃபஜர் மாதிரியே தோழர்களுக்கும் அலர்ட் போகும்.\n\nமுகப்பு பக்கம் → "சஹர் & தஹஜ்ஜுத் அலாரம்".',
-    'You can add a separate alarm for Sahar in Ramadan and for the Tahajjud night prayer, at a time you choose. Companions are alerted the same way as Fajr.\n\nHome → "Sahar & Tahajjud alarms".',
+    'ரமலானில் சஹருக்கும், இரவுத் தொழுகை தஹஜ்ஜுத்துக்கும் தனி அலாரம் வைக்கலாம். நேரத்தை நீங்களே தேர்வு செய்யுங்கள். "தோழர்களுக்கும் அலர்ட்" டிக் செய்தால் மட்டும் தோழர்களுக்கு அலர்ட் போகும்; இல்லையென்றால் உங்கள் ஃபோனில் மட்டும் அலாரம் அடிக்கும்.\n\nமுகப்பு பக்கம் → "சஹர் & தஹஜ்ஜுத் அலாரம்".',
+    'You can add a separate alarm for Sahar in Ramadan and for the Tahajjud night prayer, at a time you choose. Companions are alerted only if you tick "Also alert my companions"; otherwise only your phone rings.\n\nHome → "Sahar & Tahajjud alarms".',
   ),
   _Step(
     Icons.check_circle,

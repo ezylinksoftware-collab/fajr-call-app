@@ -13,6 +13,7 @@ import '../updater.dart';
 import 'guide_screen.dart';
 import 'info_screen.dart';
 import 'incoming_call_screen.dart';
+import 'phone_ready_card.dart';
 import 'settings_screen.dart';
 import 'setup_screen.dart';
 import 'ui.dart';
@@ -215,6 +216,38 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       Switch(value: on, activeThumbColor: kGold, onChanged: busy ? null : (v) => _toggleKind(k, v)),
     ]);
+  }
+
+  /// Tick = companions are alerted too; no tick = only my phone rings.
+  Widget _companionTick(WakeKind k) {
+    final v = store.kindCompanions(k);
+    return CheckboxListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      controlAffinity: ListTileControlAffinity.leading,
+      activeColor: kGold,
+      checkColor: kBg,
+      value: v,
+      onChanged: busy
+          ? null
+          : (nv) => _withBusy(() async {
+                await store.setKindCompanions(k, nv ?? false);
+                if (store.masterOn) await FajrScheduler.refresh();
+                setState(() {});
+                _snack(nv == true
+                    ? (t
+                        ? '✅ ${kindName(k, t)}: எழவில்லை என்றால் தோழர்களுக்கும் அலர்ட் போகும்'
+                        : '✅ ${kindName(k, t)}: companions are alerted if you miss it')
+                    : (t
+                        ? '${kindName(k, t)}: உங்கள் ஃபோனில் மட்டும் அலாரம் அடிக்கும்'
+                        : '${kindName(k, t)}: only your phone rings'));
+              }),
+      title: Text(
+        t ? 'தோழர்களுக்கும் அலர்ட் (விருப்பம்)' : 'Also alert my companions (optional)',
+        style: TextStyle(fontSize: 13, color: store.kindOn(k) ? Colors.white : Colors.white54),
+      ),
+    );
   }
 
   Future<void> stopPreview() async {
@@ -427,6 +460,13 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _setLanguage(bool tamil) async {
+    store.isTamil = tamil;
+    setState(() {});
+    // Notification texts of the armed calls follow the language.
+    if (store.masterOn) await FajrScheduler.refresh();
+  }
+
   Future<void> _openSetup() async {
     await stopPreview();
     if (!mounted) return;
@@ -442,13 +482,18 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         backgroundColor: kBg,
         elevation: 0,
+        titleSpacing: 12,
         title: Row(children: [
           const Icon(Icons.mosque, color: kGold),
-          const SizedBox(width: 8),
-          Text(t ? 'ஃபஜர் கால்' : 'Fajr Call',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(t ? 'ஃபஜர் கால்' : 'Fajr Call',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
+          ),
         ]),
         actions: [
+          LangToggle(isTamil: t, onChanged: _setLanguage),
           IconButton(
             tooltip: t ? 'அனுமதிகள் & பாதுகாப்பு' : 'Permissions & safety',
             icon: const Icon(Icons.verified_user_outlined, color: kGold),
@@ -559,62 +604,21 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 12),
 
-            // ---- Phone readiness ----
-            if (health.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: allOk ? kCard : const Color(0xFF4A0F0F),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: allOk ? const Color(0xFF10B981) : Colors.redAccent, width: allOk ? 1 : 2),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    allOk
-                        ? (t ? '✅ ஃபோன் தயார் – ஸ்க்ரீன் ஆஃப், லாக், சைலண்டிலும் அடிக்கும்' : '✅ Phone ready – rings even when locked, screen off or silent')
-                        : (t ? '⛔ அனுமதி இல்லை! இது இல்லாமல் ஆப் வேலை செய்யாது' : '⛔ Permission missing! The app will NOT work without it'),
-                    style: TextStyle(fontWeight: FontWeight.bold, color: allOk ? const Color(0xFF10B981) : Colors.redAccent),
-                  ),
-                  const SizedBox(height: 6),
-                  ...health.map((h) => Row(children: [
-                        Icon(h.ok ? Icons.check_circle : Icons.error,
-                            size: 18, color: h.ok ? const Color(0xFF10B981) : Colors.redAccent),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(healthLabel(h.id, t), style: const TextStyle(fontSize: 13))),
-                        if (!h.ok)
-                          TextButton(
-                            onPressed: () async {
-                              if (h.id == 'autostart') return _openSetup();
-                              await Health.fix(h.id);
-                              await _checkHealth();
-                            },
-                            child: Text(t ? 'சரி செய்' : 'Fix', style: const TextStyle(color: kGold)),
-                          ),
-                      ])),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _openInfo,
-                      icon: const Icon(Icons.info_outline, size: 16, color: Colors.white54),
-                      label: Text(t ? 'இந்த அனுமதிகள் ஏன்? பாதுகாப்பானதா?' : 'Why these permissions? Is it safe?',
-                          style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                    ),
-                  ),
-                  if (!allOk) ...[
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _openSetup,
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
-                        icon: const Icon(Icons.build),
-                        label: Text(t ? 'இப்போதே சரி செய்' : 'Fix now'),
-                      ),
-                    ),
-                  ],
-                ]),
+            // ---- Phone readiness: only while a permission is missing.
+            // Once all is allowed it lives in ⚙️ Settings.
+            if (health.isNotEmpty && !allOk) ...[
+              PhoneReadyCard(
+                health: health,
+                isTamil: t,
+                onFix: (id) async {
+                  await Health.fix(id);
+                  await _checkHealth();
+                },
+                onOpenSetup: _openSetup,
+                onOpenInfo: _openInfo,
               ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
 
             _timeCard(),
             const SizedBox(height: 12),
@@ -623,13 +627,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               title: t ? 'சஹர் & தஹஜ்ஜுத் அலாரம் (விருப்பம்)' : 'Sahar & Tahajjud alarms (optional)',
               child: Column(children: [
                 _kindRow(WakeKind.sahar, t ? 'ரமலான் சஹர் உணவுக்கு' : 'For the Ramadan pre-dawn meal'),
-                const SizedBox(height: 8),
+                _companionTick(WakeKind.sahar),
+                const SizedBox(height: 4),
                 _kindRow(WakeKind.tahajjud, t ? 'இரவுத் தொழுகைக்கு' : 'For the night prayer'),
-                const SizedBox(height: 6),
+                _companionTick(WakeKind.tahajjud),
+                const SizedBox(height: 4),
                 Text(
                   t
-                      ? 'ஃபஜர் மாதிரியே: ${store.attempts} கால்கள், எழவில்லை என்றால் தோழர்களுக்கு அலர்ட்.'
-                      : 'Same as Fajr: ${store.attempts} calls, then your companions are alerted.',
+                      ? 'ஃபஜர் மாதிரியே ${store.attempts} கால்கள். டிக் செய்தால் மட்டும் தோழர்களுக்கு அலர்ட் போகும்; இல்லையென்றால் உங்கள் ஃபோனில் மட்டும் அலாரம்.'
+                      : '${store.attempts} calls, like Fajr. Companions are alerted only if you tick the box; otherwise only your phone rings.',
                   style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
               ]),
@@ -670,8 +676,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             const SizedBox(height: 12),
             Text(
               t
-                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. தோழர் அலர்ட், அழைப்பு எண்ணிக்கை, மொழி: ⚙️ அமைப்புகளில்.'
-                  : 'Each call rings $kRingSeconds s. Companion alerts, number of calls, language: ⚙️ Settings.',
+                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. தோழர்கள், அழைப்பு எண்ணிக்கை, ஃபோன் அனுமதிகள்: ⚙️ அமைப்புகளில்.'
+                  : 'Each call rings $kRingSeconds s. Companions, number of calls, phone permissions: ⚙️ Settings.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 12),
             ),

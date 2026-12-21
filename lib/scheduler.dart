@@ -142,6 +142,7 @@ AlarmSettings buildAttemptAlarm({
   required DateTime at,
   required String audio,
   required bool isTamil,
+  bool companions = true,
 }) {
   final retry = info.attempt > 1;
   final fin = info.isFinal;
@@ -167,9 +168,13 @@ AlarmSettings buildAttemptAlarm({
     ),
     notificationSettings: NotificationSettings(
       title: fin
-          ? (isTamil
-              ? '🚨 தோழர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
-              : '🚨 Your companions were alerted! Wake up')
+          ? (companions
+              ? (isTamil
+                  ? '🚨 தோழர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
+                  : '🚨 Your companions were alerted! Wake up')
+              : (isTamil
+                  ? '🚨 $title – கடைசி அழைப்பு! எழுந்திருங்கள்'
+                  : '🚨 $title – last call! Wake up'))
           : isTamil
           ? (retry
               ? '$title – மீண்டும் அழைப்பு (${info.attempt}/${info.total})'
@@ -191,7 +196,7 @@ AlarmSettings buildAttemptAlarm({
 
 /// Arms the final loud rounds on the user's own phone, from [from].
 Future<void> _armFinals(int day, int total, DateTime from, bool isTamil,
-    {int startRound = 1}) async {
+    {int startRound = 1, bool companions = true}) async {
   for (var r = startRound; r <= kFinalRounds; r++) {
     await Alarm.set(
       alarmSettings: buildAttemptAlarm(
@@ -199,6 +204,7 @@ Future<void> _armFinals(int day, int total, DateTime from, bool isTamil,
         at: from.add(kAttemptSpacing * (r - startRound)),
         audio: 'assets/audio/ring_heavy.mp3',
         isTamil: isTamil,
+        companions: companions,
       ),
     );
   }
@@ -289,7 +295,11 @@ class FajrScheduler {
             ),
           );
         }
-        await _armFinals(day, total, alertAt, s.isTamil);
+        final withCompanions = s.companionsForDay(day);
+        await _armFinals(day, total, alertAt, s.isTamil, companions: withCompanions);
+        // Sahar / Tahajjud without companions: only this phone rings, so the
+        // day is not sent to the server and no companion is ever alerted.
+        if (!withCompanions) continue;
         days.add(day);
         alerts.add(alertAt);
       }
@@ -306,6 +316,7 @@ class FajrScheduler {
       if (day < fromDay || days.contains(day) || awake.contains(day)) return;
       if (!at.isAfter(now.subtract(const Duration(minutes: 30)))) return;
       if (!isTestDay(day) && !s.kindOn(kindOfDay(day))) return;
+      if (!s.companionsForDay(day)) return;
       days.add(day);
       alerts.add(at);
     });
@@ -380,7 +391,7 @@ class FajrScheduler {
       // Buddies already alerted; keep ringing this phone a few more rounds.
       if (info.finalRound < kFinalRounds) {
         await _armFinals(info.day, info.total, now.add(delay), s.isTamil,
-            startRound: info.finalRound + 1);
+            startRound: info.finalRound + 1, companions: s.companionsForDay(info.day));
       }
       return;
     }
@@ -388,7 +399,8 @@ class FajrScheduler {
       // That was the last call: alert buddies, and keep ringing here too.
       final at = lastAlertImmediately ? now : now.add(delay);
       await _armFinals(info.day, info.total,
-          at.add(const Duration(seconds: 30)), s.isTamil);
+          at.add(const Duration(seconds: 30)), s.isTamil,
+          companions: s.companionsForDay(info.day));
       if (isTestDay(info.day)) await s.setTest(info.day, at);
       await s.setActiveAlert(info.day, at);
       unawaited(_updateDay(s, info.day, at));
@@ -406,13 +418,16 @@ class FajrScheduler {
         ),
       );
     }
-    await _armFinals(info.day, info.total, alertTimeFor(last), s.isTamil);
+    await _armFinals(info.day, info.total, alertTimeFor(last), s.isTamil,
+        companions: s.companionsForDay(info.day));
     if (isTestDay(info.day)) await s.setTest(info.day, alertTimeFor(last));
     await s.setActiveAlert(info.day, alertTimeFor(last));
     unawaited(_updateDay(s, info.day, alertTimeFor(last)));
   }
 
   static Future<void> _updateDay(AppStore s, int day, DateTime alertAt) async {
+    // Sahar / Tahajjud with companions off: nothing goes to the server.
+    if (!s.companionsForDay(day)) return;
     try {
       await BuddyApi(s).updateDay(day, alertAt);
     } catch (e) {

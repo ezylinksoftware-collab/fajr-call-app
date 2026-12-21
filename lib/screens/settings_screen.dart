@@ -5,8 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../buddy_api.dart';
 import '../buddy_watch.dart';
 import '../config.dart';
+import '../health.dart';
 import '../scheduler.dart';
 import '../store.dart';
+import 'info_screen.dart';
+import 'phone_ready_card.dart';
+import 'setup_screen.dart';
 import 'ui.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -17,7 +21,7 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   AppStore get s => widget.store;
   late final BuddyApi api = BuddyApi(s);
   final _name = TextEditingController();
@@ -28,19 +32,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool loading = true;
   bool busy = false;
   String? error;
+  List<HealthItem> health = [];
 
   bool get t => s.isTamil;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _name.text = s.myName;
     _phone.text = s.myPhone;
     _load();
+    _checkHealth();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from a system settings page: re-check the permissions.
+    if (state == AppLifecycleState.resumed) _checkHealth();
+  }
+
+  Future<void> _checkHealth() async {
+    final h = await Health.check();
+    if (mounted) setState(() => health = h);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _name.dispose();
     _phone.dispose();
     _buddyCode.dispose();
@@ -188,6 +207,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 60),
             children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Text(t ? 'ஃபோன் அனுமதிகள்' : 'Phone permissions',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
+              ),
+              PhoneReadyCard(
+                health: health,
+                isTamil: t,
+                onFix: (id) async {
+                  await Health.fix(id);
+                  await _checkHealth();
+                },
+                onOpenSetup: () async {
+                  await Navigator.push(context,
+                      MaterialPageRoute<bool>(builder: (_) => const SetupScreen()));
+                  await _checkHealth();
+                },
+                onOpenInfo: () => Navigator.push(context,
+                    MaterialPageRoute<void>(builder: (_) => InfoScreen(isTamil: t))),
+              ),
+              const SizedBox(height: 12),
               sectionCard(
                 title: t ? 'தோழர்கள் (Companions) – எழுப்பும் வசதி' : 'Companions (தோழர்கள்) – wake-up help',
                 child: Column(

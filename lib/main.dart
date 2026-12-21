@@ -117,7 +117,11 @@ class _FajrCallAppState extends State<FajrCallApp> {
     await homeKey.currentState?.stopPreview();
     _showingAlarmId = alarm.id;
     final outcome = await nav.push<CallOutcome>(MaterialPageRoute(
-      builder: (_) => IncomingCallScreen(alarmId: alarm.id, info: info, isTamil: store.isTamil),
+      builder: (_) => IncomingCallScreen(
+          alarmId: alarm.id,
+          info: info,
+          isTamil: store.isTamil,
+          companions: store.companionsForDay(info.day)),
     ));
     _showingAlarmId = null;
     final fresh = await AppStore.load();
@@ -136,11 +140,14 @@ class _FajrCallAppState extends State<FajrCallApp> {
       await showWakeDua(ctx, t, headline);
       return;
     } else if (outcome == CallOutcome.notFinished && info.isFinal) {
+      final again = t ? '$kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Ringing again in $kRetryGapMinutes minutes';
       msg = info.finalRound < kFinalRounds
-          ? (t ? 'தோழர்கள் அலர்ட் செய்யப்பட்டனர். $kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Companions alerted. Ringing again in $kRetryGapMinutes minutes')
+          ? (fresh.companionsForDay(info.day)
+              ? (t ? 'தோழர்கள் அலர்ட் செய்யப்பட்டனர். $again' : 'Companions alerted. $again')
+              : again)
           : null;
     } else if (outcome == CallOutcome.notFinished) {
-      msg = info.attempt < info.total
+      msg = info.attempt < info.total || !fresh.companionsForDay(info.day)
           ? (t ? '$kRetryGapMinutes நிமிடத்தில் மீண்டும் அழைக்கும்' : 'Calling again in $kRetryGapMinutes minutes')
           : (t ? 'தோழர்களுக்கு அலர்ட் அனுப்பப்படுகிறது' : 'Alerting your companions');
     }
