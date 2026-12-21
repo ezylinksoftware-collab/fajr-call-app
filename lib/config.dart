@@ -47,8 +47,8 @@ const Duration kAckHold = Duration(minutes: 5);
 const int kFinalRounds = 0;
 
 /// Owner contact shown in the app.
-const String kEzyLinkPhone = '+919840277270';
-const String kEzyLinkPhoneLabel = '+91 98402 77270';
+const String kEzyLinkPhone = '+919486255477';
+const String kEzyLinkPhoneLabel = '+91 94862 55477';
 
 /// App version, filled in by the CI build from pubspec.yaml (shown in the app
 /// so the user knows which APK is installed).
