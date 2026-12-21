@@ -1,0 +1,738 @@
+diff --git a/lib/main.dart b/lib/main.dart
+index e0278f3..fb1e7b9 100644
+--- a/lib/main.dart
++++ b/lib/main.dart
+@@ -117,7 +117,11 @@ class _FajrCallAppState extends State<FajrCallApp> {
+     await homeKey.currentState?.stopPreview();
+     _showingAlarmId = alarm.id;
+     final outcome = await nav.push<CallOutcome>(MaterialPageRoute(
+-      builder: (_) => IncomingCallScreen(alarmId: alarm.id, info: info, isTamil: store.isTamil),
++      builder: (_) => IncomingCallScreen(
++          alarmId: alarm.id,
++          info: info,
++          isTamil: store.isTamil,
++          companions: store.companionsForDay(info.day)),
+     ));
+     _showingAlarmId = null;
+     final fresh = await AppStore.load();
+@@ -136,11 +140,14 @@ class _FajrCallAppState extends State<FajrCallApp> {
+       await showWakeDua(ctx, t, headline);
+       return;
+     } else if (outcome == CallOutcome.notFinished && info.isFinal) {
++      final again = t ? '$kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Ringing again in $kRetryGapMinutes minutes';
+       msg = info.finalRound < kFinalRounds
+-          ? (t ? 'தோழர்கள் அலர்ட் செய்யப்பட்டனர். $kRetryGapMinutes நிமிடத்தில் மீண்டும் அடிக்கும்' : 'Companions alerted. Ringing again in $kRetryGapMinutes minutes')
++          ? (fresh.companionsForDay(info.day)
++              ? (t ? 'தோழர்கள் அலர்ட் செய்யப்பட்டனர். $again' : 'Companions alerted. $again')
++              : again)
+           : null;
+     } else if (outcome == CallOutcome.notFinished) {
+-      msg = info.attempt < info.total
++      msg = info.attempt < info.total || !fresh.companionsForDay(info.day)
+           ? (t ? '$kRetryGapMinutes நிமிடத்தில் மீண்டும் அழைக்கும்' : 'Calling again in $kRetryGapMinutes minutes')
+           : (t ? 'தோழர்களுக்கு அலர்ட் அனுப்பப்படுகிறது' : 'Alerting your companions');
+     }
+diff --git a/lib/scheduler.dart b/lib/scheduler.dart
+index b3488f4..9ff4cfc 100644
+--- a/lib/scheduler.dart
++++ b/lib/scheduler.dart
+@@ -142,6 +142,7 @@ AlarmSettings buildAttemptAlarm({
+   required DateTime at,
+   required String audio,
+   required bool isTamil,
++  bool companions = true,
+ }) {
+   final retry = info.attempt > 1;
+   final fin = info.isFinal;
+@@ -167,9 +168,13 @@ AlarmSettings buildAttemptAlarm({
+     ),
+     notificationSettings: NotificationSettings(
+       title: fin
+-          ? (isTamil
+-              ? '🚨 தோழர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
+-              : '🚨 Your companions were alerted! Wake up')
++          ? (companions
++              ? (isTamil
++                  ? '🚨 தோழர்களுக்கு அலர்ட் போனது! எழுந்திருங்கள்'
++                  : '🚨 Your companions were alerted! Wake up')
++              : (isTamil
++                  ? '🚨 $title – கடைசி அழைப்பு! எழுந்திருங்கள்'
++                  : '🚨 $title – last call! Wake up'))
+           : isTamil
+           ? (retry
+               ? '$title – மீண்டும் அழைப்பு (${info.attempt}/${info.total})'
+@@ -191,7 +196,7 @@ AlarmSettings buildAttemptAlarm({
+ 
+ /// Arms the final loud rounds on the user's own phone, from [from].
+ Future<void> _armFinals(int day, int total, DateTime from, bool isTamil,
+-    {int startRound = 1}) async {
++    {int startRound = 1, bool companions = true}) async {
+   for (var r = startRound; r <= kFinalRounds; r++) {
+     await Alarm.set(
+       alarmSettings: buildAttemptAlarm(
+@@ -199,6 +204,7 @@ Future<void> _armFinals(int day, int total, DateTime from, bool isTamil,
+         at: from.add(kAttemptSpacing * (r - startRound)),
+         audio: 'assets/audio/ring_heavy.mp3',
+         isTamil: isTamil,
++        companions: companions,
+       ),
+     );
+   }
+@@ -289,7 +295,11 @@ class FajrScheduler {
+             ),
+           );
+         }
+-        await _armFinals(day, total, alertAt, s.isTamil);
++        final withCompanions = s.companionsForDay(day);
++        await _armFinals(day, total, alertAt, s.isTamil, companions: withCompanions);
++        // Sahar / Tahajjud without companions: only this phone rings, so the
++        // day is not sent to the server and no companion is ever alerted.
++        if (!withCompanions) continue;
+         days.add(day);
+         alerts.add(alertAt);
+       }
+@@ -306,6 +316,7 @@ class FajrScheduler {
+       if (day < fromDay || days.contains(day) || awake.contains(day)) return;
+       if (!at.isAfter(now.subtract(const Duration(minutes: 30)))) return;
+       if (!isTestDay(day) && !s.kindOn(kindOfDay(day))) return;
++      if (!s.companionsForDay(day)) return;
+       days.add(day);
+       alerts.add(at);
+     });
+@@ -380,7 +391,7 @@ class FajrScheduler {
+       // Buddies already alerted; keep ringing this phone a few more rounds.
+       if (info.finalRound < kFinalRounds) {
+         await _armFinals(info.day, info.total, now.add(delay), s.isTamil,
+-            startRound: info.finalRound + 1);
++            startRound: info.finalRound + 1, companions: s.companionsForDay(info.day));
+       }
+       return;
+     }
+@@ -388,7 +399,8 @@ class FajrScheduler {
+       // That was the last call: alert buddies, and keep ringing here too.
+       final at = lastAlertImmediately ? now : now.add(delay);
+       await _armFinals(info.day, info.total,
+-          at.add(const Duration(seconds: 30)), s.isTamil);
++          at.add(const Duration(seconds: 30)), s.isTamil,
++          companions: s.companionsForDay(info.day));
+       if (isTestDay(info.day)) await s.setTest(info.day, at);
+       await s.setActiveAlert(info.day, at);
+       unawaited(_updateDay(s, info.day, at));
+@@ -406,13 +418,16 @@ class FajrScheduler {
+         ),
+       );
+     }
+-    await _armFinals(info.day, info.total, alertTimeFor(last), s.isTamil);
++    await _armFinals(info.day, info.total, alertTimeFor(last), s.isTamil,
++        companions: s.companionsForDay(info.day));
+     if (isTestDay(info.day)) await s.setTest(info.day, alertTimeFor(last));
+     await s.setActiveAlert(info.day, alertTimeFor(last));
+     unawaited(_updateDay(s, info.day, alertTimeFor(last)));
+   }
+ 
+   static Future<void> _updateDay(AppStore s, int day, DateTime alertAt) async {
++    // Sahar / Tahajjud with companions off: nothing goes to the server.
++    if (!s.companionsForDay(day)) return;
+     try {
+       await BuddyApi(s).updateDay(day, alertAt);
+     } catch (e) {
+diff --git a/lib/screens/guide_screen.dart b/lib/screens/guide_screen.dart
+index 734bbef..68e328b 100644
+--- a/lib/screens/guide_screen.dart
++++ b/lib/screens/guide_screen.dart
+@@ -52,8 +52,8 @@ const _steps = [
+     Icons.nightlight_round,
+     'சஹர் & தஹஜ்ஜுத் (விருப்பம்)',
+     'Sahar & Tahajjud (optional)',
+-    'ரமலானில் சஹருக்கும், இரவுத் தொழுகை தஹஜ்ஜுத்துக்கும் தனி அலாரம் வைக்கலாம். நேரத்தை நீங்களே தேர்வு செய்யுங்கள். ஃபஜர் மாதிரியே தோழர்களுக்கும் அலர்ட் போகும்.\n\nமுகப்பு பக்கம் → "சஹர் & தஹஜ்ஜுத் அலாரம்".',
+-    'You can add a separate alarm for Sahar in Ramadan and for the Tahajjud night prayer, at a time you choose. Companions are alerted the same way as Fajr.\n\nHome → "Sahar & Tahajjud alarms".',
++    'ரமலானில் சஹருக்கும், இரவுத் தொழுகை தஹஜ்ஜுத்துக்கும் தனி அலாரம் வைக்கலாம். நேரத்தை நீங்களே தேர்வு செய்யுங்கள். "தோழர்களுக்கும் அலர்ட்" டிக் செய்தால் மட்டும் தோழர்களுக்கு அலர்ட் போகும்; இல்லையென்றால் உங்கள் ஃபோனில் மட்டும் அலாரம் அடிக்கும்.\n\nமுகப்பு பக்கம் → "சஹர் & தஹஜ்ஜுத் அலாரம்".',
++    'You can add a separate alarm for Sahar in Ramadan and for the Tahajjud night prayer, at a time you choose. Companions are alerted only if you tick "Also alert my companions"; otherwise only your phone rings.\n\nHome → "Sahar & Tahajjud alarms".',
+   ),
+   _Step(
+     Icons.check_circle,
+diff --git a/lib/screens/home_screen.dart b/lib/screens/home_screen.dart
+index 13f40ec..9118349 100644
+--- a/lib/screens/home_screen.dart
++++ b/lib/screens/home_screen.dart
+@@ -13,6 +13,7 @@ import '../updater.dart';
+ import 'guide_screen.dart';
+ import 'info_screen.dart';
+ import 'incoming_call_screen.dart';
++import 'phone_ready_card.dart';
+ import 'settings_screen.dart';
+ import 'setup_screen.dart';
+ import 'ui.dart';
+@@ -217,6 +218,38 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+     ]);
+   }
+ 
++  /// Tick = companions are alerted too; no tick = only my phone rings.
++  Widget _companionTick(WakeKind k) {
++    final v = store.kindCompanions(k);
++    return CheckboxListTile(
++      dense: true,
++      contentPadding: EdgeInsets.zero,
++      visualDensity: VisualDensity.compact,
++      controlAffinity: ListTileControlAffinity.leading,
++      activeColor: kGold,
++      checkColor: kBg,
++      value: v,
++      onChanged: busy
++          ? null
++          : (nv) => _withBusy(() async {
++                await store.setKindCompanions(k, nv ?? false);
++                if (store.masterOn) await FajrScheduler.refresh();
++                setState(() {});
++                _snack(nv == true
++                    ? (t
++                        ? '✅ ${kindName(k, t)}: எழவில்லை என்றால் தோழர்களுக்கும் அலர்ட் போகும்'
++                        : '✅ ${kindName(k, t)}: companions are alerted if you miss it')
++                    : (t
++                        ? '${kindName(k, t)}: உங்கள் ஃபோனில் மட்டும் அலாரம் அடிக்கும்'
++                        : '${kindName(k, t)}: only your phone rings'));
++              }),
++      title: Text(
++        t ? 'தோழர்களுக்கும் அலர்ட் (விருப்பம்)' : 'Also alert my companions (optional)',
++        style: TextStyle(fontSize: 13, color: store.kindOn(k) ? Colors.white : Colors.white54),
++      ),
++    );
++  }
++
+   Future<void> stopPreview() async {
+     await _previewPlayer.stop();
+     if (mounted) setState(() => playingPreview = null);
+@@ -427,6 +460,13 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+     );
+   }
+ 
++  Future<void> _setLanguage(bool tamil) async {
++    store.isTamil = tamil;
++    setState(() {});
++    // Notification texts of the armed calls follow the language.
++    if (store.masterOn) await FajrScheduler.refresh();
++  }
++
+   Future<void> _openSetup() async {
+     await stopPreview();
+     if (!mounted) return;
+@@ -442,13 +482,18 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+       appBar: AppBar(
+         backgroundColor: kBg,
+         elevation: 0,
++        titleSpacing: 12,
+         title: Row(children: [
+           const Icon(Icons.mosque, color: kGold),
+-          const SizedBox(width: 8),
+-          Text(t ? 'ஃபஜர் கால்' : 'Fajr Call',
+-              style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
++          const SizedBox(width: 6),
++          Flexible(
++            child: Text(t ? 'ஃபஜர் கால்' : 'Fajr Call',
++                overflow: TextOverflow.ellipsis,
++                style: const TextStyle(fontWeight: FontWeight.bold, color: kGold)),
++          ),
+         ]),
+         actions: [
++          LangToggle(isTamil: t, onChanged: _setLanguage),
+           IconButton(
+             tooltip: t ? 'அனுமதிகள் & பாதுகாப்பு' : 'Permissions & safety',
+             icon: const Icon(Icons.verified_user_outlined, color: kGold),
+@@ -559,62 +604,21 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+             ),
+             const SizedBox(height: 12),
+ 
+-            // ---- Phone readiness ----
+-            if (health.isNotEmpty)
+-              Container(
+-                padding: const EdgeInsets.all(14),
+-                decoration: BoxDecoration(
+-                  color: allOk ? kCard : const Color(0xFF4A0F0F),
+-                  borderRadius: BorderRadius.circular(16),
+-                  border: Border.all(color: allOk ? const Color(0xFF10B981) : Colors.redAccent, width: allOk ? 1 : 2),
+-                ),
+-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-                  Text(
+-                    allOk
+-                        ? (t ? '✅ ஃபோன் தயார் – ஸ்க்ரீன் ஆஃப், லாக், சைலண்டிலும் அடிக்கும்' : '✅ Phone ready – rings even when locked, screen off or silent')
+-                        : (t ? '⛔ அனுமதி இல்லை! இது இல்லாமல் ஆப் வேலை செய்யாது' : '⛔ Permission missing! The app will NOT work without it'),
+-                    style: TextStyle(fontWeight: FontWeight.bold, color: allOk ? const Color(0xFF10B981) : Colors.redAccent),
+-                  ),
+-                  const SizedBox(height: 6),
+-                  ...health.map((h) => Row(children: [
+-                        Icon(h.ok ? Icons.check_circle : Icons.error,
+-                            size: 18, color: h.ok ? const Color(0xFF10B981) : Colors.redAccent),
+-                        const SizedBox(width: 8),
+-                        Expanded(child: Text(healthLabel(h.id, t), style: const TextStyle(fontSize: 13))),
+-                        if (!h.ok)
+-                          TextButton(
+-                            onPressed: () async {
+-                              if (h.id == 'autostart') return _openSetup();
+-                              await Health.fix(h.id);
+-                              await _checkHealth();
+-                            },
+-                            child: Text(t ? 'சரி செய்' : 'Fix', style: const TextStyle(color: kGold)),
+-                          ),
+-                      ])),
+-                  Align(
+-                    alignment: Alignment.centerLeft,
+-                    child: TextButton.icon(
+-                      onPressed: _openInfo,
+-                      icon: const Icon(Icons.info_outline, size: 16, color: Colors.white54),
+-                      label: Text(t ? 'இந்த அனுமதிகள் ஏன்? பாதுகாப்பானதா?' : 'Why these permissions? Is it safe?',
+-                          style: const TextStyle(color: Colors.white54, fontSize: 12)),
+-                    ),
+-                  ),
+-                  if (!allOk) ...[
+-                    const SizedBox(height: 6),
+-                    SizedBox(
+-                      width: double.infinity,
+-                      child: ElevatedButton.icon(
+-                        onPressed: _openSetup,
+-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+-                        icon: const Icon(Icons.build),
+-                        label: Text(t ? 'இப்போதே சரி செய்' : 'Fix now'),
+-                      ),
+-                    ),
+-                  ],
+-                ]),
++            // ---- Phone readiness: only while a permission is missing.
++            // Once all is allowed it lives in ⚙️ Settings.
++            if (health.isNotEmpty && !allOk) ...[
++              PhoneReadyCard(
++                health: health,
++                isTamil: t,
++                onFix: (id) async {
++                  await Health.fix(id);
++                  await _checkHealth();
++                },
++                onOpenSetup: _openSetup,
++                onOpenInfo: _openInfo,
+               ),
+-            const SizedBox(height: 12),
++              const SizedBox(height: 12),
++            ],
+ 
+             _timeCard(),
+             const SizedBox(height: 12),
+@@ -623,13 +627,15 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+               title: t ? 'சஹர் & தஹஜ்ஜுத் அலாரம் (விருப்பம்)' : 'Sahar & Tahajjud alarms (optional)',
+               child: Column(children: [
+                 _kindRow(WakeKind.sahar, t ? 'ரமலான் சஹர் உணவுக்கு' : 'For the Ramadan pre-dawn meal'),
+-                const SizedBox(height: 8),
++                _companionTick(WakeKind.sahar),
++                const SizedBox(height: 4),
+                 _kindRow(WakeKind.tahajjud, t ? 'இரவுத் தொழுகைக்கு' : 'For the night prayer'),
+-                const SizedBox(height: 6),
++                _companionTick(WakeKind.tahajjud),
++                const SizedBox(height: 4),
+                 Text(
+                   t
+-                      ? 'ஃபஜர் மாதிரியே: ${store.attempts} கால்கள், எழவில்லை என்றால் தோழர்களுக்கு அலர்ட்.'
+-                      : 'Same as Fajr: ${store.attempts} calls, then your companions are alerted.',
++                      ? 'ஃபஜர் மாதிரியே ${store.attempts} கால்கள். டிக் செய்தால் மட்டும் தோழர்களுக்கு அலர்ட் போகும்; இல்லையென்றால் உங்கள் ஃபோனில் மட்டும் அலாரம்.'
++                      : '${store.attempts} calls, like Fajr. Companions are alerted only if you tick the box; otherwise only your phone rings.',
+                   style: const TextStyle(color: Colors.white54, fontSize: 12),
+                 ),
+               ]),
+@@ -670,8 +676,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+             const SizedBox(height: 12),
+             Text(
+               t
+-                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. தோழர் அலர்ட், அழைப்பு எண்ணிக்கை, மொழி: ⚙️ அமைப்புகளில்.'
+-                  : 'Each call rings $kRingSeconds s. Companion alerts, number of calls, language: ⚙️ Settings.',
++                  ? 'ஒவ்வொரு அழைப்பும் $kRingSeconds விநாடி. தோழர்கள், அழைப்பு எண்ணிக்கை, ஃபோன் அனுமதிகள்: ⚙️ அமைப்புகளில்.'
++                  : 'Each call rings $kRingSeconds s. Companions, number of calls, phone permissions: ⚙️ Settings.',
+               textAlign: TextAlign.center,
+               style: const TextStyle(color: Colors.white54, fontSize: 12),
+             ),
+diff --git a/lib/screens/incoming_call_screen.dart b/lib/screens/incoming_call_screen.dart
+index 512b889..a8e3e4a 100644
+--- a/lib/screens/incoming_call_screen.dart
++++ b/lib/screens/incoming_call_screen.dart
+@@ -28,6 +28,7 @@ class IncomingCallScreen extends StatefulWidget {
+     required this.alarmId,
+     required this.info,
+     required this.isTamil,
++    this.companions = true,
+     this.testRingtoneAsset,
+   });
+ 
+@@ -37,6 +38,9 @@ class IncomingCallScreen extends StatefulWidget {
+   final AttemptInfo? info;
+   final bool isTamil;
+ 
++  /// Companions are alerted for this morning (Sahar / Tahajjud: optional).
++  final bool companions;
++
+   /// Only for the test call (real calls ring natively).
+   final String? testRingtoneAsset;
+ 
+@@ -225,9 +229,11 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
+                       info == null
+                           ? (t ? 'டெஸ்ட் கால்' : 'Test call')
+                           : info.isFinal
+-                          ? (t
+-                              ? '🚨 தோழர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
+-                              : '🚨 Your companions have been alerted')
++                          ? (widget.companions
++                              ? (t
++                                  ? '🚨 தோழர்களுக்கு அலர்ட் அனுப்பப்பட்டது'
++                                  : '🚨 Your companions have been alerted')
++                              : (t ? '🚨 கடைசி அழைப்பு! எழுந்திருங்கள்' : '🚨 Last call! Wake up'))
+                           : (t
+                               ? 'அழைப்பு ${info.attempt} / ${info.total}'
+                               : 'Call ${info.attempt} / ${info.total}'),
+diff --git a/lib/screens/phone_ready_card.dart b/lib/screens/phone_ready_card.dart
+new file mode 100644
+index 0000000..8acb07e
+--- /dev/null
++++ b/lib/screens/phone_ready_card.dart
+@@ -0,0 +1,81 @@
++import 'package:flutter/material.dart';
++
++import '../health.dart';
++import 'ui.dart';
++
++/// "Phone ready" card: every permission the call needs, with Fix buttons.
++/// Home shows it only while something is missing; Settings always.
++class PhoneReadyCard extends StatelessWidget {
++  const PhoneReadyCard({
++    super.key,
++    required this.health,
++    required this.isTamil,
++    required this.onFix,
++    required this.onOpenSetup,
++    required this.onOpenInfo,
++  });
++
++  final List<HealthItem> health;
++  final bool isTamil;
++  final Future<void> Function(String id) onFix;
++  final Future<void> Function() onOpenSetup;
++  final Future<void> Function() onOpenInfo;
++
++  bool get allOk => health.isNotEmpty && health.every((h) => h.ok);
++
++  @override
++  Widget build(BuildContext context) {
++    final t = isTamil;
++    if (health.isEmpty) return const SizedBox.shrink();
++    final ok = allOk;
++    return Container(
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        color: ok ? kCard : const Color(0xFF4A0F0F),
++        borderRadius: BorderRadius.circular(16),
++        border: Border.all(color: ok ? const Color(0xFF10B981) : Colors.redAccent, width: ok ? 1 : 2),
++      ),
++      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++        Text(
++          ok
++              ? (t ? '✅ ஃபோன் தயார் – ஸ்க்ரீன் ஆஃப், லாக், சைலண்டிலும் அடிக்கும்' : '✅ Phone ready – rings even when locked, screen off or silent')
++              : (t ? '⛔ அனுமதி இல்லை! இது இல்லாமல் ஆப் வேலை செய்யாது' : '⛔ Permission missing! The app will NOT work without it'),
++          style: TextStyle(fontWeight: FontWeight.bold, color: ok ? const Color(0xFF10B981) : Colors.redAccent),
++        ),
++        const SizedBox(height: 6),
++        ...health.map((h) => Row(children: [
++              Icon(h.ok ? Icons.check_circle : Icons.error,
++                  size: 18, color: h.ok ? const Color(0xFF10B981) : Colors.redAccent),
++              const SizedBox(width: 8),
++              Expanded(child: Text(healthLabel(h.id, t), style: const TextStyle(fontSize: 13))),
++              if (!h.ok)
++                TextButton(
++                  onPressed: () => h.id == 'autostart' ? onOpenSetup() : onFix(h.id),
++                  child: Text(t ? 'சரி செய்' : 'Fix', style: const TextStyle(color: kGold)),
++                ),
++            ])),
++        Align(
++          alignment: Alignment.centerLeft,
++          child: TextButton.icon(
++            onPressed: onOpenInfo,
++            icon: const Icon(Icons.info_outline, size: 16, color: Colors.white54),
++            label: Text(t ? 'இந்த அனுமதிகள் ஏன்? பாதுகாப்பானதா?' : 'Why these permissions? Is it safe?',
++                style: const TextStyle(color: Colors.white54, fontSize: 12)),
++          ),
++        ),
++        if (!ok) ...[
++          const SizedBox(height: 6),
++          SizedBox(
++            width: double.infinity,
++            child: ElevatedButton.icon(
++              onPressed: onOpenSetup,
++              style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
++              icon: const Icon(Icons.build),
++              label: Text(t ? 'இப்போதே சரி செய்' : 'Fix now'),
++            ),
++          ),
++        ],
++      ]),
++    );
++  }
++}
+diff --git a/lib/screens/settings_screen.dart b/lib/screens/settings_screen.dart
+index d61a87a..525cc67 100644
+--- a/lib/screens/settings_screen.dart
++++ b/lib/screens/settings_screen.dart
+@@ -5,8 +5,12 @@ import 'package:url_launcher/url_launcher.dart';
+ import '../buddy_api.dart';
+ import '../buddy_watch.dart';
+ import '../config.dart';
++import '../health.dart';
+ import '../scheduler.dart';
+ import '../store.dart';
++import 'info_screen.dart';
++import 'phone_ready_card.dart';
++import 'setup_screen.dart';
+ import 'ui.dart';
+ 
+ class SettingsScreen extends StatefulWidget {
+@@ -17,7 +21,7 @@ class SettingsScreen extends StatefulWidget {
+   State<SettingsScreen> createState() => _SettingsScreenState();
+ }
+ 
+-class _SettingsScreenState extends State<SettingsScreen> {
++class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
+   AppStore get s => widget.store;
+   late final BuddyApi api = BuddyApi(s);
+   final _name = TextEditingController();
+@@ -28,19 +32,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
+   bool loading = true;
+   bool busy = false;
+   String? error;
++  List<HealthItem> health = [];
+ 
+   bool get t => s.isTamil;
+ 
+   @override
+   void initState() {
+     super.initState();
++    WidgetsBinding.instance.addObserver(this);
+     _name.text = s.myName;
+     _phone.text = s.myPhone;
+     _load();
++    _checkHealth();
++  }
++
++  @override
++  void didChangeAppLifecycleState(AppLifecycleState state) {
++    // Back from a system settings page: re-check the permissions.
++    if (state == AppLifecycleState.resumed) _checkHealth();
++  }
++
++  Future<void> _checkHealth() async {
++    final h = await Health.check();
++    if (mounted) setState(() => health = h);
+   }
+ 
+   @override
+   void dispose() {
++    WidgetsBinding.instance.removeObserver(this);
+     _name.dispose();
+     _phone.dispose();
+     _buddyCode.dispose();
+@@ -188,6 +207,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
+           child: ListView(
+             padding: const EdgeInsets.fromLTRB(16, 12, 16, 60),
+             children: [
++              Padding(
++                padding: const EdgeInsets.only(left: 4, bottom: 6),
++                child: Text(t ? 'ஃபோன் அனுமதிகள்' : 'Phone permissions',
++                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFD4AF37))),
++              ),
++              PhoneReadyCard(
++                health: health,
++                isTamil: t,
++                onFix: (id) async {
++                  await Health.fix(id);
++                  await _checkHealth();
++                },
++                onOpenSetup: () async {
++                  await Navigator.push(context,
++                      MaterialPageRoute<bool>(builder: (_) => const SetupScreen()));
++                  await _checkHealth();
++                },
++                onOpenInfo: () => Navigator.push(context,
++                    MaterialPageRoute<void>(builder: (_) => InfoScreen(isTamil: t))),
++              ),
++              const SizedBox(height: 12),
+               sectionCard(
+                 title: t ? 'தோழர்கள் (Companions) – எழுப்பும் வசதி' : 'Companions (தோழர்கள்) – wake-up help',
+                 child: Column(
+diff --git a/lib/screens/setup_screen.dart b/lib/screens/setup_screen.dart
+index 92216dd..f074d9c 100644
+--- a/lib/screens/setup_screen.dart
++++ b/lib/screens/setup_screen.dart
+@@ -23,7 +23,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
+   final _phone = TextEditingController();
+   bool busy = false;
+ 
+-  bool get t => s?.isTamil ?? true;
++  bool get t => s?.isTamil ?? false;
+ 
+   @override
+   void initState() {
+@@ -127,28 +127,15 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
+         automaticallyImplyLeading: st.setupDone,
+         title: Text(t ? 'ஆப் அமைப்பு (ஒரு முறை)' : 'One-time setup',
+             style: const TextStyle(color: kGold)),
++        actions: [
++          LangToggle(isTamil: t, onChanged: (v) => setState(() => st.isTamil = v)),
++          const SizedBox(width: 12),
++        ],
+       ),
+       body: SafeArea(
+         child: ListView(
+-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
++          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+           children: [
+-            Wrap(spacing: 8, children: [
+-              ChoiceChip(
+-                label: const Text('தமிழ்'),
+-                selected: t,
+-                selectedColor: kGold,
+-                labelStyle: TextStyle(color: t ? Colors.black : Colors.white),
+-                onSelected: (_) => setState(() => st.isTamil = true),
+-              ),
+-              ChoiceChip(
+-                label: const Text('English'),
+-                selected: !t,
+-                selectedColor: kGold,
+-                labelStyle: TextStyle(color: !t ? Colors.black : Colors.white),
+-                onSelected: (_) => setState(() => st.isTamil = false),
+-              ),
+-            ]),
+-            const SizedBox(height: 12),
+             sectionCard(
+               title: t ? '1. உங்கள் விவரம் (தோழர்கள் கால் செய்ய)' : '1. About you (so companions can call you)',
+               child: Column(children: [
+diff --git a/lib/screens/ui.dart b/lib/screens/ui.dart
+index 883239b..d6142f0 100644
+--- a/lib/screens/ui.dart
++++ b/lib/screens/ui.dart
+@@ -101,3 +101,46 @@ String healthWhy(String id, bool t) {
+   }
+   return '';
+ }
++
++/// Small "EN | தமிழ்" switch for an app bar. Takes almost no room.
++class LangToggle extends StatelessWidget {
++  const LangToggle({super.key, required this.isTamil, required this.onChanged});
++  final bool isTamil;
++  final ValueChanged<bool> onChanged;
++
++  Widget _seg(String label, bool selected, bool tamil) => GestureDetector(
++        behavior: HitTestBehavior.opaque,
++        onTap: selected ? null : () => onChanged(tamil),
++        child: Container(
++          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
++          decoration: BoxDecoration(
++            color: selected ? kGold : Colors.transparent,
++            borderRadius: BorderRadius.circular(10),
++          ),
++          child: Text(label,
++              style: TextStyle(
++                  fontSize: 11,
++                  fontWeight: FontWeight.bold,
++                  color: selected ? kBg : Colors.white70)),
++        ),
++      );
++
++  @override
++  Widget build(BuildContext context) {
++    return Tooltip(
++      message: 'Language / மொழி',
++      child: Container(
++        margin: const EdgeInsets.symmetric(vertical: 14),
++        padding: const EdgeInsets.all(2),
++        decoration: BoxDecoration(
++          borderRadius: BorderRadius.circular(12),
++          border: Border.all(color: kGold.withValues(alpha: 0.6)),
++        ),
++        child: Row(mainAxisSize: MainAxisSize.min, children: [
++          _seg('EN', !isTamil, false),
++          _seg('தமிழ்', isTamil, true),
++        ]),
++      ),
++    );
++  }
++}
+diff --git a/lib/store.dart b/lib/store.dart
+index c951083..52a01dc 100644
+--- a/lib/store.dart
++++ b/lib/store.dart
+@@ -18,7 +18,8 @@ class AppStore {
+     return AppStore._(p);
+   }
+ 
+-  bool get isTamil => _p.getBool('isTamil') ?? true;
++  /// App language. English by default (v1.8); Tamil one tap away on Home.
++  bool get isTamil => _p.getBool('isTamil') ?? false;
+   set isTamil(bool v) => _p.setBool('isTamil', v);
+ 
+   /// Master switch. When false nothing rings and buddies are not alerted.
+@@ -186,6 +187,18 @@ class AppStore {
+       : (_p.getBool('${k.name}On') ?? false);
+   Future<void> setKindOn(WakeKind k, bool v) => _p.setBool('${k.name}On', v);
+ 
++  /// Sahar / Tahajjud: also alert companions when every call is missed?
++  /// Off by default: then only this phone rings. Fajr always alerts them.
++  bool kindCompanions(WakeKind k) => k == WakeKind.fajr
++      ? true
++      : (_p.getBool('${k.name}Companions') ?? false);
++  Future<void> setKindCompanions(WakeKind k, bool v) =>
++      _p.setBool('${k.name}Companions', v);
++
++  /// Companions are alerted for this day's morning (test days: always).
++  bool companionsForDay(int day) =>
++      day >= 30000000 && day < 40000000 ? true : kindCompanions(kindOfDay(day));
++
+   /// Time of day in minutes after midnight (Sahar default 4:00, Tahajjud 3:30).
+   int kindMinutes(WakeKind k) =>
+       _p.getInt('${k.name}Minutes') ?? (k == WakeKind.sahar ? 240 : 210);
+diff --git a/pubspec.yaml b/pubspec.yaml
+index de5e636..6322495 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,7 +1,7 @@
+ name: fajr_call
+ description: Fajr Call - Islamic Wake-Up Call & Alarm App
+ publish_to: 'none'
+-version: 1.7.1+11
++version: 1.8.0+12
+ 
+ environment:
+   sdk: '>=3.6.0 <4.0.0'
+diff --git a/test/v18_test.dart b/test/v18_test.dart
+new file mode 100644
+index 0000000..cf5dede
+--- /dev/null
++++ b/test/v18_test.dart
+@@ -0,0 +1,27 @@
++import 'package:fajr_call/kinds.dart';
++import 'package:fajr_call/store.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++
++void main() {
++  test('English is the default language', () async {
++    SharedPreferences.setMockInitialValues({});
++    final s = await AppStore.load();
++    expect(s.isTamil, false);
++    s.isTamil = true;
++    expect(s.isTamil, true);
++  });
++
++  test('Sahar / Tahajjud companions are opt-in, Fajr always', () async {
++    SharedPreferences.setMockInitialValues({});
++    final s = await AppStore.load();
++    final d = DateTime(2026, 12, 21);
++    expect(s.companionsForDay(dayFor(WakeKind.fajr, d)), true);
++    expect(s.companionsForDay(30000150), true); // test call
++    expect(s.companionsForDay(dayFor(WakeKind.sahar, d)), false);
++    expect(s.companionsForDay(dayFor(WakeKind.tahajjud, d)), false);
++    await s.setKindCompanions(WakeKind.sahar, true);
++    expect(s.companionsForDay(dayFor(WakeKind.sahar, d)), true);
++    expect(s.companionsForDay(dayFor(WakeKind.tahajjud, d)), false);
++  });
++}
