@@ -1,0 +1,130 @@
+diff --git a/lib/screens/home_screen.dart b/lib/screens/home_screen.dart
+index 9118349..af41f67 100644
+--- a/lib/screens/home_screen.dart
++++ b/lib/screens/home_screen.dart
+@@ -170,16 +170,42 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+     store.guideSeen = true;
+   }
+ 
+-  Future<void> _toggleKind(WakeKind k, bool on) => _withBusy(() async {
+-        await store.setKindOn(k, on);
+-        if (store.masterOn) await FajrScheduler.refresh();
+-        setState(() {});
+-        if (on) {
+-          _snack(t
+-              ? '✅ ${kindName(k, t)} அலாரம் ஆன்: தினமும் ${formatTime(nextRingFor(k, store))}'
+-              : '✅ ${kindName(k, t)} alarm ON: daily at ${formatTime(nextRingFor(k, store))}');
+-        }
+-      });
++  bool _refreshing = false;
++  bool _refreshAgain = false;
++
++  /// Re-arms the alarms in the background so switches and ticks react at
++  /// once. Taps that come while it runs are folded into one more run.
++  void _refreshInBackground() {
++    if (!store.masterOn) return;
++    if (_refreshing) {
++      _refreshAgain = true;
++      return;
++    }
++    _refreshing = true;
++    () async {
++      try {
++        do {
++          _refreshAgain = false;
++          await FajrScheduler.refresh();
++        } while (_refreshAgain);
++      } catch (_) {
++      } finally {
++        _refreshing = false;
++      }
++    }();
++  }
++
++  Future<void> _toggleKind(WakeKind k, bool on) async {
++    await store.setKindOn(k, on);
++    if (!mounted) return;
++    setState(() {});
++    _refreshInBackground();
++    if (on) {
++      _snack(t
++          ? '✅ ${kindName(k, t)} அலாரம் ஆன்: தினமும் ${formatTime(nextRingFor(k, store))}'
++          : '✅ ${kindName(k, t)} alarm ON: daily at ${formatTime(nextRingFor(k, store))}');
++    }
++  }
+ 
+   Future<void> _pickKindTime(WakeKind k) async {
+     final m = store.kindMinutes(k);
+@@ -193,8 +219,8 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+     if (!store.kindOn(k)) {
+       await _toggleKind(k, true);
+     } else {
+-      if (store.masterOn) await FajrScheduler.refresh();
+       setState(() {});
++      _refreshInBackground();
+     }
+   }
+ 
+@@ -214,7 +240,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+         icon: const Icon(Icons.access_time, size: 16, color: kGold),
+         label: Text(time, style: TextStyle(color: on ? Colors.white : Colors.white54)),
+       ),
+-      Switch(value: on, activeThumbColor: kGold, onChanged: busy ? null : (v) => _toggleKind(k, v)),
++      Switch(value: on, activeThumbColor: kGold, onChanged: (v) => _toggleKind(k, v)),
+     ]);
+   }
+ 
+@@ -229,12 +255,11 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+       activeColor: kGold,
+       checkColor: kBg,
+       value: v,
+-      onChanged: busy
+-          ? null
+-          : (nv) => _withBusy(() async {
++      onChanged: (nv) async {
+                 await store.setKindCompanions(k, nv ?? false);
+-                if (store.masterOn) await FajrScheduler.refresh();
++                if (!mounted) return;
+                 setState(() {});
++                _refreshInBackground();
+                 _snack(nv == true
+                     ? (t
+                         ? '✅ ${kindName(k, t)}: எழவில்லை என்றால் தோழர்களுக்கும் அலர்ட் போகும்'
+@@ -242,7 +267,7 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+                     : (t
+                         ? '${kindName(k, t)}: உங்கள் ஃபோனில் மட்டும் அலாரம் அடிக்கும்'
+                         : '${kindName(k, t)}: only your phone rings'));
+-              }),
++              },
+       title: Text(
+         t ? 'தோழர்களுக்கும் அலர்ட் (விருப்பம்)' : 'Also alert my companions (optional)',
+         style: TextStyle(fontSize: 13, color: store.kindOn(k) ? Colors.white : Colors.white54),
+@@ -258,13 +283,13 @@ class HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+   Future<void> _setRingtone(String key) async {
+     store.ringtone = key;
+     setState(() {});
+-    if (store.masterOn) await FajrScheduler.refresh();
++    _refreshInBackground();
+   }
+ 
+   Future<void> _setOffset(int mins) async {
+     await store.setCallOffset(mins);
+     setState(() {});
+-    if (store.masterOn) await FajrScheduler.refresh();
++    _refreshInBackground();
+   }
+ 
+   /// "Set exact time": the user picks the clock time (e.g. 5:10 for the
+diff --git a/pubspec.yaml b/pubspec.yaml
+index d77f10e..5e235a8 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,7 +1,7 @@
+ name: fajr_call
+ description: Fajr Call - Islamic Wake-Up Call & Alarm App
+ publish_to: 'none'
+-version: 1.8.1+13
++version: 1.8.2+14
+ 
+ environment:
+   sdk: '>=3.6.0 <4.0.0'
