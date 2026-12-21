@@ -1,7 +1,7 @@
 name: fajr_call
 description: Fajr Call - Islamic Wake-Up Call & Alarm App
 publish_to: 'none'
-version: 1.8.1+13
+version: 1.8.2+14
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
