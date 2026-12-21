@@ -1,0 +1,89 @@
+diff --git a/docs/delete.html b/docs/delete.html
+index 6655135..c8e5d2b 100644
+--- a/docs/delete.html
++++ b/docs/delete.html
+@@ -8,7 +8,7 @@
+ <h2>Option 1 – in the app (immediate)</h2>
+ <ol><li>Open Ezy Fajrcall → ⚙️ Settings.</li><li>In the Companions card tap <b>"Delete my data" / "என் தகவல்களை நீக்கு"</b>.</li><li>Confirm. All of the data above is deleted from our server at once.</li></ol>
+ <h2>Option 2 – without the app</h2>
+-<p>Send a WhatsApp message to <b>+91 98402 77270</b>: "Delete my data" with your 6-letter companion code or the phone number you entered. We delete all the data above within 7 days and reply when done.</p>
++<p>Send a WhatsApp message to <b>+91 94862 55477</b>: "Delete my data" with your 6-letter companion code or the phone number you entered. We delete all the data above within 7 days and reply when done.</p>
+ <p>Nothing is kept after deletion. Data stored only on your phone (settings, streak, location) is removed when you uninstall the app.</p>
+ <p><a href="privacy.html">Privacy policy</a></p>
+ </body></html>
+diff --git a/docs/index.html b/docs/index.html
+index 8ce041e..a1c2937 100644
+--- a/docs/index.html
++++ b/docs/index.html
+@@ -206,7 +206,7 @@ body.ta [data-l=ta],body.en [data-l=en]{display:revert}
+ 
+ <footer>
+   <b style="color:var(--gold)">Powered by EzyLink</b><br>
+-  📞 <a href="tel:+919840277270">+91 98402 77270</a> • <a href="https://wa.me/919840277270">WhatsApp</a><br>
++  📞 <a href="tel:+919486255477">+91 94862 55477</a> • <a href="https://wa.me/919486255477">WhatsApp</a><br>
+   <a href="privacy.html">Privacy policy</a> • <a href="delete.html">Delete my data</a>
+ </footer>
+ </div>
+diff --git a/docs/privacy.html b/docs/privacy.html
+index 464d433..80f4053 100644
+--- a/docs/privacy.html
++++ b/docs/privacy.html
+@@ -4,7 +4,7 @@
+ <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:20px;line-height:1.6;color:#1b2b26}h1,h2{color:#0b4d3b}td,th{border:1px solid #ccc;padding:6px;vertical-align:top}table{border-collapse:collapse;width:100%}.ta{background:#f4f8f6;padding:12px;border-radius:8px}</style>
+ </head><body>
+ <h1>Ezy Fajrcall – Privacy Policy</h1>
+-<p><b>Effective date:</b> 6 December 2026<br><b>App:</b> Ezy Fajrcall (package <code>com.fajrcall.fajr_call</code>)<br><b>Developer:</b> EzyLink, Tamil Nadu, India – WhatsApp/phone +91 98402 77270</p>
++<p><b>Effective date:</b> 6 December 2026<br><b>App:</b> Ezy Fajrcall (package <code>com.fajrcall.fajr_call</code>)<br><b>Developer:</b> EzyLink, Tamil Nadu, India – WhatsApp/phone +91 94862 55477</p>
+ 
+ <p>Ezy Fajrcall is a free app that wakes you for Fajr (and optional Sahar / Tahajjud) with a full-screen "incoming call" alarm, and can alert companions (தோழர்கள்) you choose if you do not wake up. We collect as little as possible. There are no ads, no analytics and no tracking, and we never sell or share your data for advertising.</p>
+ 
+@@ -35,7 +35,7 @@
+ <p>Companion data is kept while you use the feature. You can delete it at any time:</p>
+ <ul>
+ <li><b>In the app:</b> Settings → Companions → <b>"Delete my data"</b>. Everything on our server for your phone is deleted immediately.</li>
+-<li><b>Without the app:</b> send your 6-letter code (or phone number) on WhatsApp to +91 98402 77270 with "Delete my data". We delete it within 7 days. See <a href="delete.html">delete.html</a>.</li>
++<li><b>Without the app:</b> send your 6-letter code (or phone number) on WhatsApp to +91 94862 55477 with "Delete my data". We delete it within 7 days. See <a href="delete.html">delete.html</a>.</li>
+ </ul>
+ <p>Uninstalling the app removes all data stored on your phone.</p>
+ 
+@@ -55,10 +55,10 @@
+ <p>If this policy changes we will update this page and the date above.</p>
+ 
+ <h2>8. Contact</h2>
+-<p>EzyLink – WhatsApp / phone: +91 98402 77270</p>
++<p>EzyLink – WhatsApp / phone: +91 94862 55477</p>
+ 
+ <div class="ta">
+ <h2>தமிழில் சுருக்கம்</h2>
+-<p>இந்த ஆப் இலவசம். விளம்பரம் இல்லை, உங்கள் தகவல்களை யாருக்கும் விற்பதில்லை. உங்கள் இடம் (location) தொழுகை நேரம் கணக்கிட உங்கள் ஃபோனில் மட்டுமே பயன்படும். "தோழர்கள்" வசதியைப் பயன்படுத்தினால் மட்டும் உங்கள் பெயர், ஃபோன் நம்பர், அலாரம் நேரம் எங்கள் சர்வருக்கு அனுப்பப்படும் – நீங்கள் சேர்த்த தோழர்களுக்கு மட்டும் தெரியும். Settings → "என் தகவல்களை நீக்கு" அழுத்தி எப்போது வேண்டுமானாலும் நீக்கலாம், அல்லது WhatsApp +91 98402 77270-க்கு அனுப்புங்கள்.</p>
++<p>இந்த ஆப் இலவசம். விளம்பரம் இல்லை, உங்கள் தகவல்களை யாருக்கும் விற்பதில்லை. உங்கள் இடம் (location) தொழுகை நேரம் கணக்கிட உங்கள் ஃபோனில் மட்டுமே பயன்படும். "தோழர்கள்" வசதியைப் பயன்படுத்தினால் மட்டும் உங்கள் பெயர், ஃபோன் நம்பர், அலாரம் நேரம் எங்கள் சர்வருக்கு அனுப்பப்படும் – நீங்கள் சேர்த்த தோழர்களுக்கு மட்டும் தெரியும். Settings → "என் தகவல்களை நீக்கு" அழுத்தி எப்போது வேண்டுமானாலும் நீக்கலாம், அல்லது WhatsApp +91 94862 55477-க்கு அனுப்புங்கள்.</p>
+ </div>
+ </body></html>
+diff --git a/lib/config.dart b/lib/config.dart
+index 3e8a0f1..6d417cc 100644
+--- a/lib/config.dart
++++ b/lib/config.dart
+@@ -47,8 +47,8 @@ const Duration kAckHold = Duration(minutes: 5);
+ const int kFinalRounds = 0;
+ 
+ /// Owner contact shown in the app.
+-const String kEzyLinkPhone = '+919840277270';
+-const String kEzyLinkPhoneLabel = '+91 98402 77270';
++const String kEzyLinkPhone = '+919486255477';
++const String kEzyLinkPhoneLabel = '+91 94862 55477';
+ 
+ /// App version, filled in by the CI build from pubspec.yaml (shown in the app
+ /// so the user knows which APK is installed).
+diff --git a/pubspec.yaml b/pubspec.yaml
+index 6322495..d77f10e 100644
+--- a/pubspec.yaml
++++ b/pubspec.yaml
+@@ -1,7 +1,7 @@
+ name: fajr_call
+ description: Fajr Call - Islamic Wake-Up Call & Alarm App
+ publish_to: 'none'
+-version: 1.8.0+12
++version: 1.8.1+13
+ 
+ environment:
+   sdk: '>=3.6.0 <4.0.0'
