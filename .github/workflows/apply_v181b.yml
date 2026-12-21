@@ -1,0 +1,46 @@
+name: One-time apply v1.8.1 (from v181b.patch)
+
+on:
+  push:
+    branches: [ ezylinksoftware-collab-patch-1 ]
+    paths: [ 'v181b.patch', '.github/workflows/apply_v181b.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        id: chk
+        run: |
+          if [ -f v181b.patch ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Apply v181b.patch
+        if: steps.chk.outputs.go == '1'
+        run: |
+          echo "748e8a52cf1d29f42e547c34f2db6be5fecf067734b6202bbc929e071164138a  v181b.patch" | sha256sum -c -
+          git apply --index v181b.patch
+          git rm -q v181b.patch
+          git add -A
+          git status --short
+      - name: Commit
+        if: steps.chk.outputs.go == '1'
+        run: |
+          git config user.name "Ezylink"
+          git config user.email "ezylinksoftware@gmail.com"
+          git commit -q -F - <<'MSG'
+          v1.8.1: new support number +91 94862 55477 (app + download, privacy, delete pages)
+
+          Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+          Claude-Session: https://claude.ai/code/session_01NQDmVcDayKEGrgicgQGefa
+          MSG
+          git push
+      - name: Start APK + AAB build
+        if: steps.chk.outputs.go == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build_apk.yml --ref ezylinksoftware-collab-patch-1
